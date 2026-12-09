@@ -46,6 +46,8 @@ function setMessage(element, message, type = "") {
 
 function showSignedOut(message = "") {
   authPanel.hidden = false;
+  document.getElementById("home-panel").hidden = true;
+  document.getElementById("placeholder-panel").hidden = true;
   repositoryPanel.hidden = true;
   signOutButton.hidden = true;
   userLabel.textContent = "";
@@ -54,11 +56,55 @@ function showSignedOut(message = "") {
 
 function showSignedIn(user) {
   authPanel.hidden = true;
-  repositoryPanel.hidden = false;
+  repositoryPanel.hidden = true;
+  document.getElementById("placeholder-panel").hidden = true;
+  document.getElementById("home-panel").hidden = false;
   signOutButton.hidden = false;
-  userLabel.textContent = user.email || "Signed in";
+  userLabel.textContent = "";
+  document.getElementById("sidebar-user-name").textContent = user.user_metadata?.full_name || user.email?.split("@")[0] || "ARCH User";
+  document.getElementById("sidebar-user-email").textContent = user.email || "";
   loadFilterOptions();
-  loadResearch();
+  loadHomeFeatured();
+}
+
+function showView(view) {
+  const home = document.getElementById("home-panel");
+  const repo = document.getElementById("repository-panel");
+  const placeholder = document.getElementById("placeholder-panel");
+  home.hidden = view !== "home";
+  repo.hidden = view !== "repository";
+  placeholder.hidden = !["groups","collaboration","researchers","faculty","rankings","faq","settings"].includes(view);
+  if (placeholder.hidden === false) {
+    document.getElementById("placeholder-title").textContent =
+      ({groups:"Research Groups",collaboration:"Collaboration Hub",researchers:"Researchers",faculty:"Faculty and Mentors",rankings:"Rankings",faq:"Frequently Asked Questions",settings:"Settings"})[view];
+  }
+  document.querySelectorAll("[data-view]").forEach(el => el.classList.toggle("active", el.dataset.view === view));
+  if (view === "repository") { loadFilterOptions(); loadResearch(); }
+}
+
+async function loadHomeFeatured() {
+  if (!supabaseClient) return;
+  const container = document.getElementById("featured-research");
+  const { data, error } = await supabaseClient.from("research")
+    .select("id,title,abstract,strand,category,academic_year")
+    .eq("status","approved").order("created_at",{ascending:false}).limit(4);
+  if (error || !data?.length) {
+    container.innerHTML = '<div class="feature-placeholder">No approved research has been added yet. Your featured studies will appear here.</div>';
+    return;
+  }
+  container.replaceChildren();
+  data.forEach((item, index) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "feature-card";
+    const palettes = ["linear-gradient(135deg,#667f91,#24394d)","linear-gradient(135deg,#9a806d,#35445a)","linear-gradient(135deg,#657b8c,#1d3158)","linear-gradient(135deg,#84977d,#364d42)"];
+    card.style.backgroundImage = palettes[index % palettes.length];
+    const title = document.createElement("span");
+    title.textContent = item.title || "Untitled research";
+    card.appendChild(title);
+    card.addEventListener("click", () => showView("repository"));
+    container.appendChild(card);
+  });
 }
 
 async function initializeARCH() {
@@ -329,5 +375,23 @@ async function openResearchDocument(path) {
 
   window.open(data.signedUrl, "_blank", "noopener,noreferrer");
 }
+
+
+document.querySelectorAll("[data-view]").forEach(el => el.addEventListener("click", () => showView(el.dataset.view)));
+document.getElementById("menu-toggle").addEventListener("click", () => {
+  const nav = document.getElementById("side-nav");
+  nav.classList.toggle("collapsed");
+  document.getElementById("menu-toggle").setAttribute("aria-expanded", String(!nav.classList.contains("collapsed")));
+});
+document.getElementById("sidebar-sign-out").addEventListener("click", () => signOutButton.click());
+document.getElementById("home-search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  document.getElementById("search-input").value = document.getElementById("home-search-input").value;
+  showView("repository");
+});
+document.querySelectorAll("[data-topic]").forEach(el => el.addEventListener("click", () => {
+  document.getElementById("search-input").value = el.dataset.topic;
+  showView("repository");
+}));
 
 initializeARCH();
