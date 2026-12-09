@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="ARCH — Academic Repository &amp; Collaboration Hub for USTP Senior High School.">
+  <title>ARCH | Academic Repository &amp; Collaboration Hub</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="is-auth">
+  <header class="site-header">
+    <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Toggle navigation" aria-controls="side-nav" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <a class="brand" href="./" aria-label="ARCH home">
+      <svg class="arch-mark" viewBox="0 0 40 44" aria-hidden="true"><path d="M6 42V22C6 11.5 12.2 5 20 5s14 6.5 14 17v20" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="brand-wordmark">ARCH</span>
+      <span class="brand-description">Academic Repository &amp;<br>Collaboration Hub</span>
+    </a>
+  </header>
+
+  <div class="app-layout">
+    <div id="nav-backdrop" class="nav-backdrop" hidden></div>
+    <aside id="side-nav" class="side-nav collapsed" aria-label="Main navigation">
+      <nav class="nav-scroll"><div class="nav-group"><p class="nav-label">Home</p><button class="nav-item active" type="button" data-view="home" aria-current="page"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Home</span></button></div><div class="nav-group"><p class="nav-label">Research</p><button class="nav-item" type="button" data-view="repository"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15a2 2 0 0 0-2-2H2z"/><path d="M22 5a2 2 0 0 0-2-2h-6a2 2 0 0 0-2 2v15a2 2 0 0 1 2-2h8z"/></svg><span>Research Repository</span></button><button class="nav-item" type="button" data-view="groups"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14.2c2.6.3 4.5 2.2 4.5 5.3"/></svg><span>Research Groups</span></button></div><div class="nav-group"><p class="nav-label">Community</p><button class="nav-item" type="button" data-view="collaboration"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.6A8 8 0 1 1 21 12z"/></svg><span>Collaboration Hub</span></button><button class="nav-item" type="button" data-view="researchers"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>Researchers</span></button></div><div class="nav-group"><p class="nav-label">Academics</p><button class="nav-item" type="button" data-view="faculty"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/></svg><span>Faculty and Mentors</span></button><button class="nav-item" type="button" data-view="rankings"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4"/><path d="M12 13v4M8 21h8M10 17h4"/></svg><span>Rankings</span></button></div><div class="nav-group"><p class="nav-label">Support</p><button class="nav-item" type="button" data-view="faq"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/></svg><span>FAQ</span></button><button class="nav-item" type="button" data-view="settings"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Settings</span></button></div></nav>
+      <div class="account" id="account">
+        <div id="account-menu" class="account-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-view="settings">Account settings</button>
+          <button type="button" role="menuitem" id="menu-sign-out" class="danger">Sign out</button>
+        </div>
+        <button id="account-button" class="account-button" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span id="account-avatar" class="account-avatar" aria-hidden="true">A</span>
+          <span class="account-details"><strong id="sidebar-user-name">ARCH User</strong><small id="sidebar-user-email"></small></span>
+          <svg class="account-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <main class="page-shell">
+      <!-- SIGN IN / CREATE ACCOUNT -->
+      <section id="auth-panel" class="auth-stage">
+        <div class="auth-card">
+          <div class="auth-heading">
+            <p id="auth-eyebrow" class="auth-eyebrow">Please enter your details to sign in</p>
+            <h1 id="auth-title">Welcome Back!</h1>
+          </div>
+          <form id="auth-form" class="auth-form">
+            <label class="sr-only" for="email">Email address</label>
+            <input id="email" name="email" type="email" autocomplete="email" required placeholder="Email Address">
+            <label class="sr-only" for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Password">
+            <div class="auth-options">
+              <label class="remember-option" for="remember-me"><input id="remember-me" type="checkbox" checked><span>Remember me</span></label>
+              <button id="forgot-password" class="text-link" type="button">Forgot Password</button>
+            </div>
+            <button class="button button-primary auth-submit" type="submit" id="sign-in-button">Sign In</button>
+            <button class="button button-google" type="button" id="google-sign-in-button">
+              <svg class="google-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+              <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15z"/>
+              <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44z"/>
+              <path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3z"/>
+              <path fill="#EA4335" d="M24 11.9c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.9 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3c1.6-4.9 6.1-8.5 11.4-8.5z"/>
+            </svg>
+              <span>Sign in with Google</span>
+            </button>
+            <p id="auth-message" class="message" role="status" aria-live="polite"></p>
+          </form>
+          <p class="auth-switch" id="auth-switch-copy">New to ARCH? <button id="switch-auth-mode" class="text-link" type="button">Create an account</button></p>
+        </div>
+      </section>
+
+      <!-- FINISH REGISTRATION (first-time Google users, or accounts without a completed profile) -->
+      <section id="complete-panel" class="auth-stage" hidden>
+        <div class="auth-card">
+          <div class="auth-heading">
+            <p class="auth-eyebrow">One last step before you enter ARCH</p>
+            <h1>Complete Your Account</h1>
+          </div>
+          <form id="complete-form" class="auth-form">
+            <p class="complete-email">Signing up as <strong id="complete-email"></strong></p>
+            <label class="sr-only" for="complete-name">Full name</label>
+            <input id="complete-name" type="text" autocomplete="name" required maxlength="120" placeholder="Full Name">
+            <div id="complete-password-fields" class="password-fields" hidden>
+              <label class="sr-only" for="complete-password">Create an ARCH password</label>
+              <input id="complete-password" type="password" autocomplete="new-password" minlength="8" placeholder="Create an ARCH password">
+              <label class="sr-only" for="complete-password-confirm">Confirm password</label>
+              <input id="complete-password-confirm" type="password" autocomplete="new-password" minlength="8" placeholder="Confirm password">
+              <p class="field-hint">At least 8 characters. This lets you sign in with your email and password as well as Google.</p>
+            </div>
+            <button class="button button-primary auth-submit" type="submit" id="complete-submit">Complete Registration</button>
+            <button class="button button-outline" type="button" id="complete-cancel">Cancel and sign out</button>
+            <p id="complete-message" class="message" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+
+      <!-- HOME -->
+      <section id="home-panel" class="home-main" hidden>
+        <div class="home-inner">
+          <div class="home-hero">
+            <div class="hero-brand">
+              <svg class="arch-mark hero-mark" viewBox="0 0 40 44" aria-hidden="true"><path d="M6 42V22C6 11.5 12.2 5 20 5s14 6.5 14 17v20" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span class="hero-wordmark">ARCH</span>
+            </div>
+            <p class="hero-description">Academic Repository &amp; Collaboration Hub</p>
+            <form id="home-search-form" class="home-search" role="search">
+              <label class="sr-only" for="home-search-input">Search the ARCH repository</label>
+              <input id="home-search-input" type="search" placeholder="Search research studies" autocomplete="off">
+              <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+            </form>
+            <p class="search-hints">Research Title <span>|</span> Topic/Category <span>|</span> Strand <span>|</span> Year Published <span>|</span> Research Type</p>
+          </div>
+          <div class="home-content">
+            <section class="home-section" aria-labelledby="featured-title">
+              <div class="home-section-heading"><h2 id="featured-title">Featured Research</h2><button type="button" data-view="repository" id="featured-view-all" hidden>View all</button></div>
+              <div id="featured-research" class="card-grid"><p class="empty-box">No featured research available yet.</p></div>
+            </section>
+            <section class="home-section" aria-labelledby="topics-title">
+              <div class="home-section-heading"><h2 id="topics-title">Popular Research Topics</h2></div>
+              <div id="popular-topics" class="card-grid"><p class="empty-box">No popular research topics available yet.</p></div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- REPOSITORY -->
+      <section id="repository-panel" class="inner-panel" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">THE REPOSITORY</p>
+            <h2>Explore previous research</h2>
+            <p class="muted">Search approved records by title, abstract, or keywords.</p>
+          </div>
+          <span id="result-count" class="result-count">0 studies</span>
+        </div>
+        <form id="search-form" class="search-panel">
+          <label class="sr-only" for="search-input">Search research</label>
+          <input id="search-input" type="search" placeholder="Search by title, abstract, author, or keyword">
+          <button class="button button-primary" type="submit">Search</button>
+        </form>
+        <div class="filters">
+          <label>Strand
+            <select id="strand-filter">
+              <option value="">All strands</option>
+              <option value="STEM">STEM</option><option value="ABM">ABM</option><option value="HUMSS">HUMSS</option><option value="GAS">GAS</option><option value="TVL">TVL</option>
+            </select>
+          </label>
+          <label>Academic year<select id="year-filter"><option value="">All years</option></select></label>
+          <label>Category<select id="category-filter"><option value="">All categories</option></select></label>
+          <button id="clear-filters" class="button button-quiet" type="button">Clear filters</button>
+        </div>
+        <div id="repository-message" class="message" role="status" aria-live="polite"></div>
+        <div id="research-results" class="research-grid"></div>
+      </section>
+
+      <section id="placeholder-panel" class="inner-panel" hidden>
+        <p class="eyebrow">ARCH COMMUNITY</p>
+        <h2 id="placeholder-title">Coming soon</h2>
+        <p class="muted">This section is not available yet. It is planned for a later phase of ARCH.</p>
+        <button class="button button-primary placeholder-back" type="button" data-view="home">Return to Home</button>
+      </section>
+    </main>
+  </div>
+
+  <!-- SIGN-OUT CONFIRMATION -->
+  <div id="signout-overlay" class="modal-overlay" hidden>
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="signout-title" aria-describedby="signout-desc">
+      <h2 id="signout-title">Are you sure you want to sign out?</h2>
+      <p id="signout-desc">You will need to sign in again to access your ARCH account.</p>
+      <div class="modal-actions">
+        <button id="signout-cancel" class="button button-neutral" type="button">Cancel</button>
+        <button id="signout-confirm" class="button button-danger" type="button">Yes, Sign Out</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
