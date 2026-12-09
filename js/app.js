@@ -1,190 +1,339 @@
-const authPanel = document.getElementById("auth-panel");
-const repositoryPanel = document.getElementById("repository-panel");
-const authForm = document.getElementById("auth-form");
-const authMessage = document.getElementById("auth-message");
-const repositoryMessage = document.getElementById("repository-message");
-const resultsContainer = document.getElementById("research-results");
-const userLabel = document.getElementById("user-label");
-const signOutButton = document.getElementById("sign-out-button");
+/* ARCH front-end logic.
+   Supabase client settings come from js/supabase-config.js (not modified by this file). */
+
+const $ = (id) => document.getElementById(id);
+
+const authPanel = $("auth-panel");
+const completePanel = $("complete-panel");
+const homePanel = $("home-panel");
+const repositoryPanel = $("repository-panel");
+const placeholderPanel = $("placeholder-panel");
+const authForm = $("auth-form");
+const authMessage = $("auth-message");
+const completeMessage = $("complete-message");
+const repositoryMessage = $("repository-message");
+const resultsContainer = $("research-results");
+const sideNav = $("side-nav");
+
+const PLACEHOLDER_TITLES = {
+  groups: "Research Groups",
+  collaboration: "Collaboration Hub",
+  researchers: "Researchers",
+  faculty: "Faculty and Mentors",
+  rankings: "Rankings",
+  faq: "Frequently Asked Questions",
+  settings: "Settings"
+};
 
 let supabaseClient = null;
 let authMode = "signin";
+let routedUserId = null;     // user whose screen is currently shown
+let routeTicket = 0;         // ignores outdated async routing results
+let currentUser = null;
+let currentProfile = null;
+let passwordAlreadySet = false;
+let pendingCategory = "";
+let lastFocus = null;
 
-const authStorage = {
-  getItem: (key) => (document.getElementById("remember-me").checked ? localStorage : sessionStorage).getItem(key),
-  setItem: (key, value) => (document.getElementById("remember-me").checked ? localStorage : sessionStorage).setItem(key, value),
-  removeItem: (key) => {
-    localStorage.removeItem(key);
-    sessionStorage.removeItem(key);
-  }
-};
-
-function updateAuthMode(mode) {
-  authMode = mode;
-  const isSignIn = mode === "signin";
-  document.getElementById("auth-eyebrow").textContent = isSignIn
-    ? "Please enter your details to sign in"
-    : "Create your account to get started";
-  document.getElementById("auth-title").textContent = isSignIn ? "Welcome Back!" : "Create Account";
-  document.getElementById("sign-in-button").textContent = isSignIn ? "Sign In" : "Sign Up";
-  document.getElementById("password").autocomplete = isSignIn ? "current-password" : "new-password";
-  document.getElementById("forgot-password").hidden = !isSignIn;
-  document.getElementById("auth-switch-copy").innerHTML = isSignIn
-    ? 'New to ARCH? <button id="switch-auth-mode" class="text-link" type="button">Create an account</button>'
-    : 'Already have an account? <button id="switch-auth-mode" class="text-link" type="button">Sign in</button>';
-  document.getElementById("switch-auth-mode").addEventListener("click", () => {
-    updateAuthMode(isSignIn ? "signup" : "signin");
-    setMessage(authMessage, "");
-  });
-  setMessage(authMessage, "");
-}
+/* ---------- small helpers ---------- */
 
 function setMessage(element, message, type = "") {
   element.textContent = message;
   element.className = `message ${type}`.trim();
 }
 
+const authStorage = {
+  getItem: (key) => ($("remember-me").checked ? localStorage : sessionStorage).getItem(key),
+  setItem: (key, value) => ($("remember-me").checked ? localStorage : sessionStorage).setItem(key, value),
+  removeItem: (key) => {
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+  }
+};
+
+function displayName(user, profile) {
+  return (
+    profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    user?.email?.split("@")[0] ||
+    "ARCH User"
+  );
+}
+
+function hasEmailPassword(user) {
+  const providers = user?.app_metadata?.providers || [user?.app_metadata?.provider];
+  return providers.includes("email");
+}
+
+/* ---------- which screen is showing ---------- */
+
+function hideAllPanels() {
+  [authPanel, completePanel, homePanel, repositoryPanel, placeholderPanel].forEach((p) => (p.hidden = true));
+}
+
 function showSignedOut(message = "") {
+  routedUserId = null;
+  currentUser = null;
+  currentProfile = null;
+  passwordAlreadySet = false;
+  document.body.classList.add("is-auth");
+  closeAccountMenu();
+  setNav(false);
+  hideAllPanels();
   authPanel.hidden = false;
-  document.getElementById("home-panel").hidden = true;
-  document.getElementById("placeholder-panel").hidden = true;
-  repositoryPanel.hidden = true;
-  signOutButton.hidden = true;
-  userLabel.textContent = "";
+  $("password").value = "";
   setMessage(authMessage, message);
 }
 
-function showSignedIn(user) {
-  authPanel.hidden = true;
-  repositoryPanel.hidden = true;
-  document.getElementById("placeholder-panel").hidden = true;
-  document.getElementById("home-panel").hidden = false;
-  signOutButton.hidden = false;
-  userLabel.textContent = "";
-  document.getElementById("sidebar-user-name").textContent = user.user_metadata?.full_name || user.email?.split("@")[0] || "ARCH User";
-  document.getElementById("sidebar-user-email").textContent = user.email || "";
-  loadFilterOptions();
-  loadHomeFeatured();
+function showCompletion(user) {
+  document.body.classList.add("is-auth");
+  setNav(false);
+  hideAllPanels();
+  completePanel.hidden = false;
+  $("complete-email").textContent = user.email || "";
+  $("complete-name").value = user.user_metadata?.full_name || user.user_metadata?.name || "";
+  const needsPassword = !hasEmailPassword(user) && !passwordAlreadySet;
+  $("complete-password-fields").hidden = !needsPassword;
+  $("complete-password").required = needsPassword;
+  $("complete-password-confirm").required = needsPassword;
+  $("complete-password").value = "";
+  $("complete-password-confirm").value = "";
+  setMessage(completeMessage, "");
 }
 
-function showView(view) {
-  const home = document.getElementById("home-panel");
-  const repo = document.getElementById("repository-panel");
-  const placeholder = document.getElementById("placeholder-panel");
-  home.hidden = view !== "home";
-  repo.hidden = view !== "repository";
-  placeholder.hidden = !["groups","collaboration","researchers","faculty","rankings","faq","settings"].includes(view);
-  if (placeholder.hidden === false) {
-    document.getElementById("placeholder-title").textContent =
-      ({groups:"Research Groups",collaboration:"Collaboration Hub",researchers:"Researchers",faculty:"Faculty and Mentors",rankings:"Rankings",faq:"Frequently Asked Questions",settings:"Settings"})[view];
-  }
-  document.querySelectorAll("[data-view]").forEach(el => el.classList.toggle("active", el.dataset.view === view));
-  if (view === "repository") { loadFilterOptions(); loadResearch(); }
+function showApp(user, profile) {
+  hideAllPanels();
+  document.body.classList.remove("is-auth");
+  const name = displayName(user, profile);
+  $("sidebar-user-name").textContent = name;
+  $("sidebar-user-email").textContent = user.email || "";
+  $("account-avatar").textContent = name.trim().charAt(0).toUpperCase() || "A";
+  setNav(window.matchMedia("(min-width: 901px)").matches);
+  showView("home");
+  loadHomeData();
 }
 
-async function loadHomeFeatured() {
-  if (!supabaseClient) return;
-  const container = document.getElementById("featured-research");
-  const { data, error } = await supabaseClient.from("research")
-    .select("id,title,abstract,strand,category,academic_year")
-    .eq("status","approved").order("created_at",{ascending:false}).limit(4);
-  if (error || !data?.length) {
-    container.innerHTML = '<div class="feature-placeholder">No approved research has been added yet. Your featured studies will appear here.</div>';
-    return;
-  }
-  container.replaceChildren();
-  data.forEach((item, index) => {
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "feature-card";
-    const palettes = ["linear-gradient(135deg,#667f91,#24394d)","linear-gradient(135deg,#9a806d,#35445a)","linear-gradient(135deg,#657b8c,#1d3158)","linear-gradient(135deg,#84977d,#364d42)"];
-    card.style.backgroundImage = palettes[index % palettes.length];
-    const title = document.createElement("span");
-    title.textContent = item.title || "Untitled research";
-    card.appendChild(title);
-    card.addEventListener("click", () => showView("repository"));
-    container.appendChild(card);
-  });
-}
-
-async function initializeARCH() {
-  const url = window.ARCH_SUPABASE_URL;
-  const key = window.ARCH_SUPABASE_PUBLISHABLE_KEY;
-
-  if (!window.supabase || !url || !key || url.includes("PASTE_") || key.includes("PASTE_")) {
+/* Decide what a signed-in user sees: finish registration, or the homepage. */
+async function routeSession(session) {
+  if (!session?.user) {
     showSignedOut();
     return;
   }
+  const user = session.user;
+  const ticket = ++routeTicket;
 
-  supabaseClient = window.supabase.createClient(url, key, {
-    auth: {
-      storage: authStorage,
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true
-    }
-  });
+  const { data: profile, error } = await supabaseClient
+    .from("profiles")
+    .select("id, full_name, registration_completed")
+    .eq("id", user.id)
+    .maybeSingle();
 
-  const { data, error } = await supabaseClient.auth.getSession();
+  if (ticket !== routeTicket) return; // a newer sign-in/out event took over
+
+  currentUser = user;
+  routedUserId = user.id;
+
   if (error) {
-    showSignedOut(`Could not check your session: ${error.message}`);
+    // Fail closed: never open the homepage if we cannot confirm registration.
+    await supabaseClient.auth.signOut();
+    showSignedOut(`We could not verify your ARCH account (${error.message}). Make sure supabase/profiles.sql has been run, then sign in again.`);
     return;
   }
 
-  if (data.session?.user) showSignedIn(data.session.user);
-  else showSignedOut();
-
-  supabaseClient.auth.onAuthStateChange((_event, session) => {
-    if (session?.user) showSignedIn(session.user);
-    else showSignedOut();
-  });
+  currentProfile = profile;
+  if (profile?.registration_completed) showApp(user, profile);
+  else showCompletion(user);
 }
+
+/* ---------- navigation ---------- */
+
+function showView(view) {
+  if (!currentProfile?.registration_completed) return;
+  homePanel.hidden = view !== "home";
+  repositoryPanel.hidden = view !== "repository";
+  const isPlaceholder = Object.hasOwn(PLACEHOLDER_TITLES, view);
+  placeholderPanel.hidden = !isPlaceholder;
+  if (isPlaceholder) $("placeholder-title").textContent = PLACEHOLDER_TITLES[view];
+
+  document.querySelectorAll(".nav-item").forEach((el) => {
+    const active = el.dataset.view === view;
+    el.classList.toggle("active", active);
+    if (active) el.setAttribute("aria-current", "page");
+    else el.removeAttribute("aria-current");
+  });
+  window.scrollTo({ top: 0 });
+  if (view === "repository") openRepository();
+}
+
+async function openRepository() {
+  await loadFilterOptions();
+  if (pendingCategory) {
+    $("category-filter").value = pendingCategory;
+    pendingCategory = "";
+  }
+  loadResearch();
+}
+
+function setNav(open) {
+  sideNav.classList.toggle("collapsed", !open);
+  $("menu-toggle").setAttribute("aria-expanded", String(open));
+  $("nav-backdrop").hidden = !(open && window.matchMedia("(max-width: 900px)").matches && !document.body.classList.contains("is-auth"));
+}
+
+function closeAccountMenu() {
+  $("account-menu").hidden = true;
+  $("account-button").setAttribute("aria-expanded", "false");
+}
+
+$("menu-toggle").addEventListener("click", () => setNav(sideNav.classList.contains("collapsed")));
+$("nav-backdrop").addEventListener("click", () => setNav(false));
+
+document.querySelectorAll("[data-view]").forEach((el) =>
+  el.addEventListener("click", () => {
+    closeAccountMenu();
+    showView(el.dataset.view);
+    if (window.matchMedia("(max-width: 900px)").matches) setNav(false);
+  })
+);
+
+$("account-button").addEventListener("click", (event) => {
+  event.stopPropagation();
+  const menu = $("account-menu");
+  menu.hidden = !menu.hidden;
+  $("account-button").setAttribute("aria-expanded", String(!menu.hidden));
+});
+document.addEventListener("click", (event) => {
+  if (!$("account").contains(event.target)) closeAccountMenu();
+});
+
+/* ---------- sign-out confirmation ---------- */
+
+function openSignOutModal() {
+  closeAccountMenu();
+  lastFocus = document.activeElement;
+  $("signout-desc").textContent = "You will need to sign in again to access your ARCH account.";
+  $("signout-overlay").hidden = false;
+  $("signout-cancel").focus();
+}
+
+function closeSignOutModal() {
+  $("signout-overlay").hidden = true;
+  $("signout-confirm").disabled = false;
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
+
+$("menu-sign-out").addEventListener("click", openSignOutModal);
+$("complete-cancel").addEventListener("click", openSignOutModal);
+$("signout-cancel").addEventListener("click", closeSignOutModal);
+$("signout-overlay").addEventListener("click", (event) => {
+  if (event.target === $("signout-overlay")) closeSignOutModal();
+});
+
+document.addEventListener("keydown", (event) => {
+  if ($("signout-overlay").hidden) {
+    if (event.key === "Escape") closeAccountMenu();
+    return;
+  }
+  if (event.key === "Escape") closeSignOutModal();
+  if (event.key === "Tab") {
+    const buttons = [$("signout-cancel"), $("signout-confirm")];
+    const index = buttons.indexOf(document.activeElement);
+    if (event.shiftKey && index <= 0) { event.preventDefault(); buttons[1].focus(); }
+    else if (!event.shiftKey && index === 1) { event.preventDefault(); buttons[0].focus(); }
+  }
+});
+
+// The only place that actually signs the user out.
+$("signout-confirm").addEventListener("click", async () => {
+  if (!supabaseClient) return;
+  $("signout-confirm").disabled = true;
+  const { error } = await supabaseClient.auth.signOut();
+  if (error) {
+    $("signout-desc").textContent = `Could not sign out: ${error.message}`;
+    $("signout-confirm").disabled = false;
+    return;
+  }
+  $("signout-overlay").hidden = true;
+  $("signout-confirm").disabled = false;
+  showSignedOut();
+});
+
+/* ---------- sign in / create account ---------- */
+
+function updateAuthMode(mode) {
+  authMode = mode;
+  const isSignIn = mode === "signin";
+  $("auth-eyebrow").textContent = isSignIn ? "Please enter your details to sign in" : "Create your account to get started";
+  $("auth-title").textContent = isSignIn ? "Welcome Back!" : "Create Account";
+  $("sign-in-button").textContent = isSignIn ? "Sign In" : "Sign Up";
+  $("google-sign-in-button").querySelector("span").textContent = isSignIn ? "Sign in with Google" : "Sign up with Google";
+  $("password").autocomplete = isSignIn ? "current-password" : "new-password";
+  $("password").minLength = isSignIn ? 0 : 8;
+  $("password").placeholder = isSignIn ? "Password" : "Password (at least 8 characters)";
+  $("forgot-password").hidden = !isSignIn;
+  $("auth-switch-copy").innerHTML = isSignIn
+    ? 'New to ARCH? <button id="switch-auth-mode" class="text-link" type="button">Create an account</button>'
+    : 'Already have an account? <button id="switch-auth-mode" class="text-link" type="button">Sign in</button>';
+  setMessage(authMessage, "");
+}
+
+$("auth-switch-copy").addEventListener("click", (event) => {
+  if (event.target.closest("#switch-auth-mode")) updateAuthMode(authMode === "signin" ? "signup" : "signin");
+});
 
 authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!supabaseClient) {
-    setMessage(authMessage, "Connect ARCH to Supabase first by adding your project URL and publishable key.", "error");
+    setMessage(authMessage, "ARCH is not connected to Supabase yet. Check js/supabase-config.js.", "error");
     return;
   }
-
-  const email = document.getElementById("email").value.trim();
-  const password = document.getElementById("password").value;
-  const button = document.getElementById("sign-in-button");
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  const button = $("sign-in-button");
   button.disabled = true;
   setMessage(authMessage, authMode === "signin" ? "Signing in..." : "Creating your account...");
 
-  let result;
   if (authMode === "signin") {
-    result = await supabaseClient.auth.signInWithPassword({ email, password });
-  } else {
-    result = await supabaseClient.auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo: window.location.origin + window.location.pathname }
-    });
+    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    button.disabled = false;
+    if (error) {
+      const wrong = /invalid login credentials/i.test(error.message);
+      setMessage(
+        authMessage,
+        wrong
+          ? "Incorrect email or password. If you registered with Google, use “Sign in with Google”."
+          : error.message,
+        "error"
+      );
+    }
+    return; // success: onAuthStateChange routes the user
   }
+
+  const { data, error } = await supabaseClient.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: window.location.origin + window.location.pathname }
+  });
   button.disabled = false;
 
-  if (result.error) {
-    setMessage(authMessage, result.error.message, "error");
-  } else if (authMode === "signup" && !result.data.session) {
-    setMessage(authMessage, "Account created. Check your email to confirm your account before signing in.", "success");
-  } else if (authMode === "signup") {
-    setMessage(authMessage, "Your account has been created.", "success");
+  if (error) {
+    setMessage(authMessage, error.message, "error");
+  } else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    // Supabase hides whether an email exists; an empty identities list means it already does.
+    setMessage(authMessage, "An account with this email already exists. Sign in instead, or use “Sign in with Google” if you registered that way.", "error");
+  } else if (!data.session) {
+    setMessage(authMessage, "Account created. Check your email to confirm it, then sign in to finish registration.", "success");
   }
+  // If a session came back, onAuthStateChange sends the user to the registration step.
 });
 
-document.getElementById("switch-auth-mode").addEventListener("click", () => updateAuthMode("signup"));
-
-document.getElementById("forgot-password").addEventListener("click", async () => {
-  if (!supabaseClient) {
-    setMessage(authMessage, "Connect ARCH to Supabase first.", "error");
-    return;
-  }
-  const email = document.getElementById("email").value.trim();
+$("forgot-password").addEventListener("click", async () => {
+  if (!supabaseClient) return setMessage(authMessage, "ARCH is not connected to Supabase yet.", "error");
+  const email = $("email").value.trim();
   if (!email) {
     setMessage(authMessage, "Enter your email address first, then select Forgot Password.", "error");
-    document.getElementById("email").focus();
+    $("email").focus();
     return;
   }
   setMessage(authMessage, "Sending password reset email...");
@@ -195,11 +344,8 @@ document.getElementById("forgot-password").addEventListener("click", async () =>
   else setMessage(authMessage, "If an account exists for that email, a password reset link will be sent.", "success");
 });
 
-document.getElementById("google-sign-in-button").addEventListener("click", async () => {
-  if (!supabaseClient) {
-    setMessage(authMessage, "Connect ARCH to Supabase first.", "error");
-    return;
-  }
+$("google-sign-in-button").addEventListener("click", async () => {
+  if (!supabaseClient) return setMessage(authMessage, "ARCH is not connected to Supabase yet.", "error");
   setMessage(authMessage, "Redirecting to Google...");
   const { error } = await supabaseClient.auth.signInWithOAuth({
     provider: "google",
@@ -208,76 +354,205 @@ document.getElementById("google-sign-in-button").addEventListener("click", async
   if (error) setMessage(authMessage, error.message, "error");
 });
 
-document.getElementById("menu-toggle").addEventListener("click", () => {
-  const menu = document.getElementById("header-menu");
-  const isOpen = !menu.hidden;
-  menu.hidden = isOpen;
-  document.getElementById("menu-toggle").setAttribute("aria-expanded", String(!isOpen));
+/* ---------- finish registration ---------- */
+
+$("complete-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!supabaseClient || !currentUser) return;
+
+  const fullName = $("complete-name").value.trim().replace(/\s+/g, " ");
+  const needsPassword = !$("complete-password-fields").hidden;
+  const password = $("complete-password").value;
+
+  if (fullName.length < 2) return setMessage(completeMessage, "Please enter your full name.", "error");
+  if (needsPassword) {
+    if (password.length < 8) return setMessage(completeMessage, "Your password must be at least 8 characters.", "error");
+    if (password !== $("complete-password-confirm").value) return setMessage(completeMessage, "The two passwords do not match.", "error");
+  }
+
+  const button = $("complete-submit");
+  button.disabled = true;
+  setMessage(completeMessage, "Saving your account...");
+
+  // Passwords go straight to Supabase Auth, which stores them securely. ARCH never stores them.
+  const update = { data: { full_name: fullName } };
+  if (needsPassword) update.password = password;
+  const { error: updateError } = await supabaseClient.auth.updateUser(update);
+  if (updateError) {
+    button.disabled = false;
+    return setMessage(completeMessage, updateError.message, "error");
+  }
+  if (needsPassword) passwordAlreadySet = true;
+
+  const { data: profile, error: profileError } = await supabaseClient
+    .from("profiles")
+    .upsert(
+      {
+        id: currentUser.id,
+        email: currentUser.email,
+        full_name: fullName,
+        registration_completed: true,
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: "id" }
+    )
+    .select("id, full_name, registration_completed")
+    .single();
+  button.disabled = false;
+
+  if (profileError) {
+    return setMessage(completeMessage, `Could not save your profile: ${profileError.message}`, "error");
+  }
+  currentProfile = profile;
+  showApp(currentUser, profile);
 });
 
-signOutButton.addEventListener("click", async () => {
+/* ---------- homepage data (real records only, no samples) ---------- */
+
+async function loadHomeData() {
   if (!supabaseClient) return;
-  const { error } = await supabaseClient.auth.signOut();
-  if (error) setMessage(authMessage, error.message, "error");
+  loadFeatured();
+  loadPopularTopics();
+}
+
+function emptyBox(text) {
+  const p = document.createElement("p");
+  p.className = "empty-box";
+  p.textContent = text;
+  return p;
+}
+
+async function loadFeatured() {
+  const container = $("featured-research");
+  const viewAll = $("featured-view-all");
+  const { data, error } = await supabaseClient
+    .from("research")
+    .select("id, title, strand, category, academic_year")
+    .eq("status", "approved")
+    .order("created_at", { ascending: false })
+    .limit(4);
+
+  container.replaceChildren();
+  if (error || !data?.length) {
+    viewAll.hidden = true;
+    container.appendChild(emptyBox("No featured research available yet."));
+    return;
+  }
+  viewAll.hidden = false;
+  data.forEach((item) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "info-card";
+    const meta = document.createElement("span");
+    meta.className = "info-card-meta";
+    meta.textContent = [item.strand, item.academic_year].filter(Boolean).join(" · ");
+    const title = document.createElement("span");
+    title.className = "info-card-title";
+    title.textContent = item.title || "Untitled research";
+    card.append(meta, title);
+    card.addEventListener("click", () => {
+      $("search-input").value = item.title || "";
+      showView("repository");
+    });
+    container.appendChild(card);
+  });
+}
+
+async function loadPopularTopics() {
+  const container = $("popular-topics");
+  const { data, error } = await supabaseClient
+    .from("research")
+    .select("category")
+    .eq("status", "approved")
+    .not("category", "is", null)
+    .limit(1000);
+
+  container.replaceChildren();
+  const counts = new Map();
+  (data || []).forEach((row) => {
+    const name = row.category?.trim();
+    if (name) counts.set(name, (counts.get(name) || 0) + 1);
+  });
+  if (error || !counts.size) {
+    container.appendChild(emptyBox("No popular research topics available yet."));
+    return;
+  }
+  [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 4)
+    .forEach(([name, count]) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "info-card";
+      const meta = document.createElement("span");
+      meta.className = "info-card-meta";
+      meta.textContent = `${count} ${count === 1 ? "study" : "studies"}`;
+      const title = document.createElement("span");
+      title.className = "info-card-title";
+      title.textContent = name;
+      card.append(meta, title);
+      card.addEventListener("click", () => {
+        pendingCategory = name;
+        $("search-input").value = "";
+        showView("repository");
+      });
+      container.appendChild(card);
+    });
+}
+
+$("home-search-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  $("search-input").value = $("home-search-input").value.trim();
+  showView("repository");
 });
 
-document.getElementById("search-form").addEventListener("submit", (event) => {
+/* ---------- repository ---------- */
+
+$("search-form").addEventListener("submit", (event) => {
   event.preventDefault();
   loadResearch();
 });
 
-["strand-filter", "year-filter", "category-filter"].forEach((id) => {
-  document.getElementById(id).addEventListener("change", loadResearch);
-});
+["strand-filter", "year-filter", "category-filter"].forEach((id) => $(id).addEventListener("change", loadResearch));
 
-document.getElementById("clear-filters").addEventListener("click", () => {
-  document.getElementById("search-input").value = "";
-  document.getElementById("strand-filter").value = "";
-  document.getElementById("year-filter").value = "";
-  document.getElementById("category-filter").value = "";
+$("clear-filters").addEventListener("click", () => {
+  $("search-input").value = "";
+  $("strand-filter").value = "";
+  $("year-filter").value = "";
+  $("category-filter").value = "";
   loadResearch();
 });
 
 async function loadFilterOptions() {
   if (!supabaseClient) return;
-
-  const { data, error } = await supabaseClient
-    .from("research")
-    .select("academic_year, category")
-    .eq("status", "approved");
-
+  const { data, error } = await supabaseClient.from("research").select("academic_year, category").eq("status", "approved");
   if (error) {
     setMessage(repositoryMessage, `Could not load filters: ${error.message}`, "error");
     return;
   }
-
-  populateSelect("year-filter", [...new Set(data.map(row => row.academic_year).filter(Boolean))].sort().reverse(), "All years");
-  populateSelect("category-filter", [...new Set(data.map(row => row.category).filter(Boolean))].sort(), "All categories");
+  populateSelect("year-filter", [...new Set(data.map((r) => r.academic_year).filter(Boolean))].sort().reverse(), "All years");
+  populateSelect("category-filter", [...new Set(data.map((r) => r.category).filter(Boolean))].sort(), "All categories");
 }
 
 function populateSelect(id, values, firstLabel) {
-  const select = document.getElementById(id);
+  const select = $(id);
   const previous = select.value;
   select.replaceChildren();
-
   const first = document.createElement("option");
   first.value = "";
   first.textContent = firstLabel;
   select.appendChild(first);
-
-  values.forEach(value => {
+  values.forEach((value) => {
     const option = document.createElement("option");
     option.value = value;
     option.textContent = value;
     select.appendChild(option);
   });
-
   if (values.includes(previous)) select.value = previous;
 }
 
 async function loadResearch() {
   if (!supabaseClient) return;
-
   setMessage(repositoryMessage, "Loading research...");
   resultsContainer.replaceChildren();
 
@@ -288,27 +563,24 @@ async function loadResearch() {
     .order("created_at", { ascending: false })
     .limit(100);
 
-  const searchTerm = document.getElementById("search-input").value.trim();
-  const strand = document.getElementById("strand-filter").value;
-  const year = document.getElementById("year-filter").value;
-  const category = document.getElementById("category-filter").value;
+  const searchTerm = $("search-input").value.trim();
+  const strand = $("strand-filter").value;
+  const year = $("year-filter").value;
+  const category = $("category-filter").value;
 
-  if (searchTerm) {
-    query = query.textSearch("search_document", searchTerm, { type: "websearch", config: "english" });
-  }
+  if (searchTerm) query = query.textSearch("search_document", searchTerm, { type: "websearch", config: "english" });
   if (strand) query = query.eq("strand", strand);
   if (year) query = query.eq("academic_year", year);
   if (category) query = query.eq("category", category);
 
   const { data, error } = await query;
-
   if (error) {
     setMessage(repositoryMessage, `Search error: ${error.message}. Check your database setup and RLS policies.`, "error");
-    document.getElementById("result-count").textContent = "Search unavailable";
+    $("result-count").textContent = "Search unavailable";
     return;
   }
 
-  document.getElementById("result-count").textContent = `${data.length} ${data.length === 1 ? "study" : "studies"}`;
+  $("result-count").textContent = `${data.length} ${data.length === 1 ? "study" : "studies"}`;
   setMessage(repositoryMessage, "");
 
   if (!data.length) {
@@ -318,7 +590,6 @@ async function loadResearch() {
     resultsContainer.appendChild(empty);
     return;
   }
-
   data.forEach(renderResearchCard);
 }
 
@@ -328,7 +599,7 @@ function renderResearchCard(paper) {
 
   const meta = document.createElement("div");
   meta.className = "card-meta";
-  [paper.strand, paper.category, paper.academic_year].filter(Boolean).forEach(value => {
+  [paper.strand, paper.category, paper.academic_year].filter(Boolean).forEach((value) => {
     const tag = document.createElement("span");
     tag.className = "pill";
     tag.textContent = value;
@@ -348,7 +619,6 @@ function renderResearchCard(paper) {
 
   const actions = document.createElement("div");
   actions.className = "card-actions";
-
   if (paper.document_path) {
     const viewButton = document.createElement("button");
     viewButton.className = "button button-secondary";
@@ -364,34 +634,49 @@ function renderResearchCard(paper) {
 
 async function openResearchDocument(path) {
   // The research-documents bucket must be PRIVATE.
-  const { data, error } = await supabaseClient.storage
-    .from("research-documents")
-    .createSignedUrl(path, 60);
-
+  const { data, error } = await supabaseClient.storage.from("research-documents").createSignedUrl(path, 60);
   if (error) {
     setMessage(repositoryMessage, `Could not open document: ${error.message}`, "error");
     return;
   }
-
   window.open(data.signedUrl, "_blank", "noopener,noreferrer");
 }
 
+/* ---------- start-up ---------- */
 
-document.querySelectorAll("[data-view]").forEach(el => el.addEventListener("click", () => showView(el.dataset.view)));
-document.getElementById("menu-toggle").addEventListener("click", () => {
-  const nav = document.getElementById("side-nav");
-  nav.classList.toggle("collapsed");
-  document.getElementById("menu-toggle").setAttribute("aria-expanded", String(!nav.classList.contains("collapsed")));
-});
-document.getElementById("sidebar-sign-out").addEventListener("click", () => signOutButton.click());
-document.getElementById("home-search-form").addEventListener("submit", event => {
-  event.preventDefault();
-  document.getElementById("search-input").value = document.getElementById("home-search-input").value;
-  showView("repository");
-});
-document.querySelectorAll("[data-topic]").forEach(el => el.addEventListener("click", () => {
-  document.getElementById("search-input").value = el.dataset.topic;
-  showView("repository");
-}));
+async function initializeARCH() {
+  const url = window.ARCH_SUPABASE_URL;
+  const key = window.ARCH_SUPABASE_PUBLISHABLE_KEY;
 
+  if (!window.supabase || !url || !key || url.includes("PASTE_") || key.includes("PASTE_")) {
+    showSignedOut();
+    return;
+  }
+
+  supabaseClient = window.supabase.createClient(url, key, {
+    auth: { storage: authStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+
+  const { data, error } = await supabaseClient.auth.getSession();
+  if (error) {
+    showSignedOut(`Could not check your session: ${error.message}`);
+    return;
+  }
+  await routeSession(data.session);
+
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    // Do not await Supabase calls inside this callback; hand off to the next tick.
+    setTimeout(() => {
+      if (event === "SIGNED_OUT" || !session?.user) {
+        routeTicket++;
+        showSignedOut();
+      } else if (event === "SIGNED_IN" && session.user.id !== routedUserId) {
+        routeSession(session);
+      }
+      // TOKEN_REFRESHED / USER_UPDATED / repeat SIGNED_IN for the same user: keep the current screen.
+    }, 0);
+  });
+}
+
+updateAuthMode("signin");
 initializeARCH();
