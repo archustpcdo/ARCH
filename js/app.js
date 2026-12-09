@@ -1,6 +1,9 @@
 /* ARCH front-end logic.
    Supabase client settings come from js/supabase-config.js (not modified by this file). */
 
+/* ARCH-BUILD 2026-12-09-b */
+console.info("ARCH build 2026-12-09-b");
+
 const $ = (id) => document.getElementById(id);
 
 const authPanel = $("auth-panel");
@@ -73,6 +76,7 @@ function hideAllPanels() {
 }
 
 function showSignedOut(message = "") {
+  const alreadyShowing = !authPanel.hidden;
   routedUserId = null;
   currentUser = null;
   currentProfile = null;
@@ -83,7 +87,8 @@ function showSignedOut(message = "") {
   hideAllPanels();
   authPanel.hidden = false;
   $("password").value = "";
-  setMessage(authMessage, message);
+  // Keep an error that is already on screen (e.g. a failed account check) when a follow-up sign-out event arrives.
+  if (message || !alreadyShowing) setMessage(authMessage, message);
 }
 
 function showCompletion(user) {
@@ -116,6 +121,15 @@ function showApp(user, profile) {
 
 /* Decide what a signed-in user sees: finish registration, or the homepage. */
 async function routeSession(session) {
+  try {
+    await routeSessionInner(session);
+  } catch (err) {
+    console.error("ARCH routeSession failed:", err);
+    showSignedOut(`Something went wrong while opening your account: ${err?.message || err}`);
+  }
+}
+
+async function routeSessionInner(session) {
   if (!session?.user) {
     showSignedOut();
     return;
@@ -667,6 +681,7 @@ async function initializeARCH() {
   supabaseClient.auth.onAuthStateChange((event, session) => {
     // Do not await Supabase calls inside this callback; hand off to the next tick.
     setTimeout(() => {
+      if (event === "INITIAL_SESSION") return; // start-up already handled by routeSession above
       if (event === "SIGNED_OUT" || !session?.user) {
         routeTicket++;
         showSignedOut();
@@ -680,3 +695,9 @@ async function initializeARCH() {
 
 updateAuthMode("signin");
 initializeARCH();
+
+// Last resort: if anything fails without being handled, say so on screen instead of failing silently.
+window.addEventListener("unhandledrejection", (event) => {
+  console.error("ARCH unhandled error:", event.reason);
+  if (!authPanel.hidden) setMessage(authMessage, `Unexpected error: ${event.reason?.message || event.reason}`, "error");
+});
