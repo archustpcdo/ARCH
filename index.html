@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ARCH | Academic Repository &amp; Collaboration Hub</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
 </head>
 <body class="is-auth">
 
@@ -16,8 +16,8 @@
       </button>
       <a class="brand" href="#home" data-view="home">
         <span class="brand-wordmark">ARCH</span>
-        <svg class="arch-mark" viewBox="0 0 40 48" aria-hidden="true">
-          <path d="M8 44V20a12 12 0 0 1 24 0v24" fill="none" stroke="currentColor"/>
+        <svg class="arch-mark" viewBox="0 0 40 54" aria-hidden="true">
+          <path d="M7 52V21a13 13 0 0 1 26 0v31" fill="none" stroke="currentColor"/>
         </svg>
         <span class="brand-description">Academic Repository &amp;<br />Collaboration Hub</span>
       </a>
@@ -202,8 +202,8 @@
           <div class="home-hero">
             <div class="hero-brand">
               <span class="hero-wordmark">ARCH</span>
-              <svg class="hero-mark" viewBox="0 0 40 48" aria-hidden="true">
-                <path d="M8 44V20a12 12 0 0 1 24 0v24" fill="none" stroke="currentColor"/>
+              <svg class="hero-mark" viewBox="0 0 40 54" aria-hidden="true">
+                <path d="M7 52V21a13 13 0 0 1 26 0v31" fill="none" stroke="currentColor"/>
               </svg>
               <span class="hero-description">Academic Repository &amp;<br />Collaboration Hub</span>
             </div>
@@ -216,7 +216,7 @@
                 </button>
               </div>
 
-              <!-- four homepage filters: year published, courses/strands, research types, and research categories -->
+              <!-- four homepage filters on a single row -->
               <div class="home-filter-bar">
                 <div class="home-filter-group">
                   <select id="home-year-select" aria-label="Year published"></select>
@@ -294,23 +294,19 @@
           <span id="result-count" class="result-count">0 matching studies</span>
         </div>
 
-        <!-- live database statistics -->
+        <!-- live database statistics (3 cards) -->
         <div class="stats-strip">
           <div class="stat-box">
             <strong id="stat-papers">0</strong>
             <span>Total Research Papers</span>
           </div>
           <div class="stat-box">
-            <strong id="stat-topics">0</strong>
-            <span>Total Research Topics</span>
-          </div>
-          <div class="stat-box">
             <strong id="stat-researchers">0</strong>
             <span>Total Researchers</span>
           </div>
           <div class="stat-box">
-            <strong id="stat-categories">9</strong>
-            <span>Total Categories</span>
+            <strong id="stat-citations">0</strong>
+            <span>Total Citations</span>
           </div>
         </div>
 
@@ -725,9 +721,9 @@
     </div>
   </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase-config.js?v=3"></script>
-  <script src="js/db.js?v=3"></script>
-  <script src="js/app.js?v=3"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js?v=4"></script>
+  <script src="js/db.js?v=4"></script>
+  <script src="js/app.js?v=4"></script>
 </body>
 </html>

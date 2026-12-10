@@ -226,7 +226,6 @@
       btn.classList.toggle("active", btn.dataset.view === viewName);
     });
 
-    // close mobile drawer if open
     if (window.innerWidth <= 900) {
       $("side-nav").classList.add("collapsed");
       $("nav-backdrop").hidden = true;
@@ -488,8 +487,7 @@
 
   function renderRepository() {
     $("stat-papers").textContent = String(state.papers.length);
-    const distinctTopics = new Set(state.papers.map((p) => p.category).filter(Boolean));
-    $("stat-topics").textContent = String(distinctTopics.size || state.categories.length);
+
     const distinctAuthors = new Set(
       state.papers
         .flatMap((p) => (p.authors || "").split(";"))
@@ -497,7 +495,9 @@
         .filter(Boolean)
     );
     $("stat-researchers").textContent = String(distinctAuthors.size);
-    $("stat-categories").textContent = String(state.categories.length);
+
+    const totalCitations = state.papers.reduce((sum, p) => sum + Number(p.citation_count || 0), 0);
+    $("stat-citations").textContent = String(totalCitations);
 
     const q = $("search-input").value.trim().toLowerCase();
     const cat = $("category-filter").value;
@@ -576,7 +576,6 @@
     if (!paper) return;
     state.activePaperId = paper.id;
 
-    // record recently visited
     state.recentlyVisited = [paper.id, ...state.recentlyVisited.filter((id) => String(id) !== String(paper.id))].slice(0, 12);
     localStorage.setItem("arch_recent_visits", JSON.stringify(state.recentlyVisited));
 
@@ -646,7 +645,10 @@
     $("cite-overlay").hidden = false;
 
     const newCount = await db.incrementCitation(Number(paper.id)).catch(() => null);
-    if (newCount !== null) paper.citation_count = newCount;
+    if (newCount !== null) {
+      paper.citation_count = newCount;
+      if (state.currentView === "repository") renderRepository();
+    }
   }
 
   async function renderYourResearch() {
@@ -666,7 +668,6 @@
       <button class="button button-outline button-sm" type="button" data-view="settings">Edit Profile</button>
     `;
 
-    // Submissions tab
     const submissions = await db.listUserSubmissions(p.id);
     const subEl = $("yr-submissions");
     subEl.innerHTML = submissions.length
@@ -674,7 +675,6 @@
       : `<p class="empty-box">You have not submitted any research papers yet. Click "+ Submit Research Paper" above to archive your study.</p>`;
     wirePaperCardActions(subEl);
 
-    // Bookmarks tab
     const bookmarkedPapers = state.papers.filter((paper) => state.bookmarks.has(String(paper.id)));
     const bmEl = $("yr-bookmarks");
     bmEl.innerHTML = bookmarkedPapers.length
@@ -682,14 +682,12 @@
       : `<p class="empty-box">No bookmarked papers yet.</p>`;
     wirePaperCardActions(bmEl);
 
-    // Favorite topics tab
     const favTopics = p.favorite_topics || [];
     const topEl = $("yr-topics");
     topEl.innerHTML = favTopics.length
       ? `<div class="topic-grid">${favTopics.map((t) => `<div class="topic-card"><strong>${escapeHtml(t)}</strong><span>Saved Research Topic</span></div>`).join("")}</div>`
       : `<p class="empty-box">Star any topic on a research card to save it here.</p>`;
 
-    // Recently visited tab
     const visitedPapers = state.recentlyVisited
       .map((id) => state.papers.find((paper) => String(paper.id) === String(id)))
       .filter(Boolean);
@@ -706,7 +704,6 @@
     const rulesGate = $("hub-rules-gate");
     const workspace = $("hub-workspace");
 
-    // Requirement 6: Must complete all account details before using Collaboration Hub
     if (!completion.isComplete) {
       profileGate.hidden = false;
       rulesGate.hidden = true;
@@ -946,13 +943,13 @@
       <div class="rank-card">
         <h3>Top Collaboration Hub Contributors</h3>
         <ol class="rank-list">
-          ${topHelpers.length ? topHelpers.map((r) => `<li><strong>${escapeHtml(r.full_name || "Researcher")}</strong> — Level ${getRankInfo(r.helpfulness_points).level} (${r.helpfulness_points || 0} pts)</li>`).join("") : "<li>No contributors yet.</li>"}
+          ${topHelpers.length ? topHelpers.map((r) => `<li><strong>${escapeHtml(r.full_name || "Researcher")}</strong> · Level ${getRankInfo(r.helpfulness_points).level} (${r.helpfulness_points || 0} pts)</li>`).join("") : "<li>No contributors yet.</li>"}
         </ol>
       </div>
       <div class="rank-card">
         <h3>Research Gap Opportunities (Lowest Submission Counts)</h3>
         <ol class="rank-list">
-          ${underexplored.map((c) => `<li><strong>${escapeHtml(c.name)}</strong> — ${c.count} ${c.count === 1 ? "study" : "studies"}</li>`).join("")}
+          ${underexplored.map((c) => `<li><strong>${escapeHtml(c.name)}</strong> · ${c.count} ${c.count === 1 ? "study" : "studies"}</li>`).join("")}
         </ol>
       </div>
     `;
@@ -1161,7 +1158,6 @@
   }
 
   function wireEvents() {
-    // Sidebar toggle
     $("menu-toggle").addEventListener("click", () => {
       const nav = $("side-nav");
       const isCollapsed = nav.classList.toggle("collapsed");
@@ -1177,7 +1173,6 @@
       $("menu-toggle").setAttribute("aria-expanded", "false");
     });
 
-    // View links
     document.querySelectorAll("[data-view]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -1186,7 +1181,6 @@
       });
     });
 
-    // Account menu dropdown
     $("account-button").addEventListener("click", () => {
       const menu = $("account-menu");
       const next = menu.hidden;
@@ -1194,7 +1188,6 @@
       $("account-button").setAttribute("aria-expanded", String(next));
     });
 
-    // Notifications popover
     $("notif-button").addEventListener("click", () => {
       const pop = $("notif-popover");
       const next = pop.hidden;
@@ -1208,7 +1201,6 @@
       await refreshNotifications();
     });
 
-    // Auth switching
     $("switch-auth-mode").addEventListener("click", () => {
       state.authMode = state.authMode === "signin" ? "signup" : "signin";
       const isSignIn = state.authMode === "signin";
@@ -1270,7 +1262,6 @@
       }
     });
 
-    // Complete registration form
     $("complete-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const msg = $("complete-message");
@@ -1309,7 +1300,6 @@
       window.location.reload();
     });
 
-    // Homepage Search + 4 Filters -> Repository
     bindYearCombo("home-year-select", "home-year-custom");
     bindYearCombo("year-filter", "year-custom-filter", renderRepository);
 
@@ -1340,7 +1330,6 @@
       setView("repository");
     });
 
-    // Repository search & filters
     $("search-form").addEventListener("submit", (e) => {
       e.preventDefault();
       saveSearchQuery($("search-input").value);
@@ -1406,7 +1395,6 @@
 
     $("details-back").addEventListener("click", () => setView("repository"));
 
-    // Your Research tabs
     document.querySelectorAll("[data-yr-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-yr-tab]").forEach((b) => b.classList.remove("active"));
@@ -1418,7 +1406,6 @@
       });
     });
 
-    // Submit Research Modal
     $("open-submit-modal").addEventListener("click", () => {
       $("submit-modal-overlay").hidden = false;
     });
@@ -1474,7 +1461,6 @@
       }
     });
 
-    // Collaboration Hub profile gate, rules gate & composer
     $("go-complete-profile").addEventListener("click", () => {
       setView("settings");
       $("settings-name").focus();
@@ -1515,12 +1501,10 @@
     $("hub-filter-category").addEventListener("change", renderHubFeed);
     $("hub-search-input").addEventListener("input", renderHubFeed);
 
-    // Researchers & Faculty search
     $("researcher-search").addEventListener("input", renderResearchers);
     $("researcher-strand-filter").addEventListener("change", renderResearchers);
     $("faculty-search").addEventListener("input", renderFaculty);
 
-    // Settings forms
     $("settings-profile-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const msg = $("settings-profile-msg");
@@ -1588,7 +1572,6 @@
       }
     });
 
-    // Admin tabs
     document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("[data-admin-tab]").forEach((b) => b.classList.remove("active"));
@@ -1598,7 +1581,6 @@
       });
     });
 
-    // Citation modal copy buttons
     $("cite-close").addEventListener("click", () => ($("cite-overlay").hidden = true));
     document.querySelectorAll("[data-copy-target]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -1608,7 +1590,6 @@
       });
     });
 
-    // Footer legal modals
     document.querySelectorAll("[data-legal]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const info = LEGAL_CONTENT[btn.dataset.legal];
@@ -1620,7 +1601,6 @@
     });
     $("legal-close").addEventListener("click", () => ($("legal-overlay").hidden = true));
 
-    // Sign out confirmation
     const openSignOut = () => ($("signout-overlay").hidden = false);
     $("menu-sign-out").addEventListener("click", openSignOut);
     $("settings-sign-out").addEventListener("click", openSignOut);
