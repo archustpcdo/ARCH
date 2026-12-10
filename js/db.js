@@ -56,10 +56,18 @@
 
   if (typeof supabase !== "undefined" && supabase && supabase.auth) {
     client = supabase;
+  } else if (typeof _supabase !== "undefined" && _supabase && _supabase.auth) {
+    client = _supabase;
+  } else if (typeof sb !== "undefined" && sb && sb.auth) {
+    client = sb;
   } else if (typeof supabaseClient !== "undefined" && supabaseClient && supabaseClient.auth) {
     client = supabaseClient;
   } else if (window.supabaseClient && window.supabaseClient.auth) {
     client = window.supabaseClient;
+  } else if (window._supabase && window._supabase.auth) {
+    client = window._supabase;
+  } else if (window.sb && window.sb.auth) {
+    client = window.sb;
   } else if (window.supabase && window.supabase.auth) {
     client = window.supabase;
   } else if (window.supabase && typeof window.supabase.createClient === "function" && url && anonKey) {
