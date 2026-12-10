@@ -1,2316 +1,1650 @@
-/* arch front-end controller
-   reads supabase settings from js/supabase-config.js and helpers from js/db.js */
+(function () {
+  const db = window.archDb;
 
-const $ = (id) => document.getElementById(id);
-const DATA = window.ARCH_DATA;
+  const COURSES_AND_STRANDS = [
+    "BS Information Technology",
+    "BS Computer Science",
+    "BS Data Science",
+    "BS Electronics Engineering",
+    "BS Electrical Engineering",
+    "BS Civil Engineering",
+    "BS Mechanical Engineering",
+    "BS Computer Engineering",
+    "BS Architecture",
+    "BS Applied Mathematics",
+    "BS Chemistry",
+    "BS Environmental Science",
+    "BS Food Science and Technology",
+    "BS Technology Communication Management",
+    "Bachelor of Secondary Education",
+    "Bachelor of Technical-Vocational Teacher Education",
+    "SHS - STEM (Science, Technology, Engineering, and Mathematics)",
+    "SHS - ABM (Accountancy, Business, and Management)",
+    "SHS - HUMSS (Humanities and Social Sciences)",
+    "SHS - TVL (Technical-Vocational-Livelihood)",
+    "Faculty / Graduate Researcher"
+  ];
 
-const authPanel = $("auth-panel");
-const completePanel = $("complete-panel");
-const homePanel = $("home-panel");
-const repositoryPanel = $("repository-panel");
-const detailsPanel = $("details-panel");
-const yourResearchPanel = $("your-research-panel");
-const collaborationPanel = $("collaboration-panel");
-const researchersPanel = $("researchers-panel");
-const facultyPanel = $("faculty-panel");
-const rankingsPanel = $("rankings-panel");
-const faqPanel = $("faq-panel");
-const settingsPanel = $("settings-panel");
-const adminPanel = $("admin-panel");
+  const RESEARCH_TYPES = [
+    "Research Paper",
+    "Capstone Project",
+    "Undergraduate Thesis",
+    "Master's Thesis",
+    "Dissertation",
+    "Feasibility Study",
+    "Case Study",
+    "Experimental Study"
+  ];
 
-const allMainPanels = [
-  authPanel,
-  completePanel,
-  homePanel,
-  repositoryPanel,
-  detailsPanel,
-  yourResearchPanel,
-  collaborationPanel,
-  researchersPanel,
-  facultyPanel,
-  rankingsPanel,
-  faqPanel,
-  settingsPanel,
-  adminPanel
-];
+  const RECENT_YEARS = Array.from({ length: 12 }, (_, idx) => String(2026 - idx)); // 2026 down to 2015
 
-let supabaseClient = null;
-let authMode = "signin";
-let routedUserId = null;
-let routeTicket = 0;
-let currentUser = null;
-let currentProfile = null;
-let passwordAlreadySet = false;
-
-let categoriesCache = [];
-let bookmarkedIds = new Set();
-let repoPageLimit = 12;
-let lastRepoResults = [];
-let activeCitePaper = null;
-let lastFocus = null;
-
-/* small helpers */
-
-function setMessage(element, message, type = "") {
-  if (!element) return;
-  element.textContent = message;
-  element.className = `message ${type}`.trim();
-}
-
-const authStorage = {
-  getItem: (key) => ($("remember-me")?.checked ? localStorage : sessionStorage).getItem(key),
-  setItem: (key, value) => ($("remember-me")?.checked ? localStorage : sessionStorage).setItem(key, value),
-  removeItem: (key) => {
-    localStorage.removeItem(key);
-    sessionStorage.removeItem(key);
-  }
-};
-
-function displayName(user, profile) {
-  return (
-    profile?.full_name ||
-    user?.user_metadata?.full_name ||
-    user?.user_metadata?.name ||
-    user?.email?.split("@")[0] ||
-    "ARCH User"
-  );
-}
-
-function hasEmailPassword(user) {
-  const providers = user?.app_metadata?.providers || [user?.app_metadata?.provider];
-  return providers.includes("email");
-}
-
-function hideAllPanels() {
-  allMainPanels.forEach((panel) => {
-    if (panel) panel.hidden = true;
-  });
-}
-
-function populateSelectList(selectEl, items, firstLabel) {
-  if (!selectEl) return;
-  const current = selectEl.value;
-  selectEl.replaceChildren();
-  if (firstLabel !== null) {
-    const opt = document.createElement("option");
-    opt.value = "";
-    opt.textContent = firstLabel;
-    selectEl.appendChild(opt);
-  }
-  items.forEach((item) => {
-    const opt = document.createElement("option");
-    opt.value = item;
-    opt.textContent = item;
-    selectEl.appendChild(opt);
-  });
-  if (items.includes(current)) selectEl.value = current;
-}
-
-function buildYearDropdown(selectEl, firstLabel) {
-  const years = [];
-  const currentYear = new Date().getFullYear();
-  for (let y = currentYear; y >= 2010; y -= 1) {
-    years.push(String(y));
-  }
-  years.push("custom");
-  selectEl.replaceChildren();
-
-  const first = document.createElement("option");
-  first.value = "";
-  first.textContent = firstLabel;
-  selectEl.appendChild(first);
-
-  years.forEach((yr) => {
-    const opt = document.createElement("option");
-    opt.value = yr;
-    opt.textContent = yr === "custom" ? "Enter custom year..." : yr;
-    selectEl.appendChild(opt);
-  });
-}
-
-function initStaticDropdowns() {
-  buildYearDropdown($("home-year-select"), "Year Published (All)");
-  buildYearDropdown($("year-filter"), "All years");
-  populateSelectList($("home-course-select"), DATA.COURSES_AND_STRANDS, "Courses / Strands (All)");
-  populateSelectList($("strand-filter"), DATA.COURSES_AND_STRANDS, "All courses");
-  populateSelectList($("researcher-strand-filter"), DATA.COURSES_AND_STRANDS, "All courses");
-  populateSelectList($("complete-strand"), DATA.COURSES_AND_STRANDS, "Select your College or Strand");
-  populateSelectList($("settings-strand"), DATA.COURSES_AND_STRANDS, "Select your College or Strand");
-  populateSelectList($("sub-strand"), DATA.COURSES_AND_STRANDS, "Select Course / Strand");
-
-  populateSelectList($("home-type-select"), DATA.RESEARCH_TYPES, "Research Type (All)");
-  populateSelectList($("type-filter"), DATA.RESEARCH_TYPES, "All types");
-  populateSelectList($("sub-type"), DATA.RESEARCH_TYPES, null);
-}
-
-/* authentication and session routing */
-
-function showSignedOut(message = "") {
-  const alreadyShowing = !authPanel.hidden;
-  routedUserId = null;
-  currentUser = null;
-  currentProfile = null;
-  passwordAlreadySet = false;
-  document.body.classList.add("is-auth");
-  $("header-actions").hidden = true;
-  closeAccountMenu();
-  setNav(false);
-  hideAllPanels();
-  authPanel.hidden = false;
-  $("password").value = "";
-  if (message || !alreadyShowing) setMessage($("auth-message"), message);
-}
-
-function showCompletion(user) {
-  document.body.classList.add("is-auth");
-  $("header-actions").hidden = true;
-  setNav(false);
-  hideAllPanels();
-  completePanel.hidden = false;
-  $("complete-email").textContent = user.email || "";
-  $("complete-name").value = user.user_metadata?.full_name || user.user_metadata?.name || "";
-  const needsPassword = !hasEmailPassword(user) && !passwordAlreadySet;
-  $("complete-password-fields").hidden = !needsPassword;
-  $("complete-password").required = needsPassword;
-  $("complete-password-confirm").required = needsPassword;
-  $("complete-password").value = "";
-  $("complete-password-confirm").value = "";
-  setMessage($("complete-message"), "");
-}
-
-function refreshSidebarUser() {
-  if (!currentUser) return;
-  const name = displayName(currentUser, currentProfile);
-  const rank = DATA.computeRank(currentProfile?.helpfulness_points || 0);
-  $("sidebar-user-name").textContent = name;
-  $("sidebar-user-rank").textContent = `Level ${rank.level} · ${rank.points} pts`;
-  $("sidebar-user-email").textContent = currentUser.email || "";
-
-  const avatarEl = $("account-avatar");
-  avatarEl.replaceChildren();
-  if (currentProfile?.avatar_url) {
-    const img = document.createElement("img");
-    img.src = currentProfile.avatar_url;
-    img.alt = name;
-    avatarEl.appendChild(img);
-  } else {
-    avatarEl.textContent = name.trim().charAt(0).toUpperCase() || "A";
-  }
-
-  const isPrivileged = currentProfile?.role === "admin" || currentProfile?.role === "faculty";
-  $("nav-admin").hidden = !isPrivileged;
-}
-
-async function showApp(user, profile) {
-  hideAllPanels();
-  document.body.classList.remove("is-auth");
-  $("header-actions").hidden = false;
-  refreshSidebarUser();
-  setNav(window.matchMedia("(min-width: 901px)").matches);
-
-  await Promise.all([loadCategories(), loadUserBookmarks(), loadNotifications()]);
-  showView("home");
-}
-
-async function routeSession(session) {
-  try {
-    if (!session?.user) {
-      showSignedOut();
-      return;
+  const FAQ_ITEMS = [
+    {
+      q: "Who can access and submit research to ARCH?",
+      a: "Students, faculty members, and alumni of USTP with a registered ARCH account can browse approved papers, participate in the Collaboration Hub once their profile details are complete, and submit research manuscripts for administrator approval."
+    },
+    {
+      q: "Why do I need to update my account details before using the Collaboration Hub?",
+      a: "Completing your Full Name, College or Strand, Year or Grade Level, and Research Interests ensures academic accountability and helps peers and faculty mentors connect with you based on your discipline."
+    },
+    {
+      q: "How long does research approval take?",
+      a: "Submitted manuscripts are reviewed by faculty moderators or administrators for metadata accuracy and author authorization. You will receive an in-app notification once your paper is approved or if revisions are requested."
+    },
+    {
+      q: "How do Collaboration Rank levels work?",
+      a: "Every helpful reply you post to another researcher's question in the Collaboration Hub earns 1 Helpfulness Point. Every 5 points advances your Collaboration Rank by 1 level."
+    },
+    {
+      q: "How do I cite a study from the repository?",
+      a: "Click the Cite button on any paper card or full research details page to generate formatted APA (7th ed.), MLA (9th ed.), and Chicago citations ready to copy."
     }
+  ];
+
+  const LEGAL_CONTENT = {
+    about: {
+      title: "About ARCH",
+      html: "<p><strong>ARCH (Academic Repository &amp; Collaboration Hub)</strong> is a centralized institutional archive and scholarly Q&amp;A platform built for USTP scholars, faculty advisers, and student researchers.</p><p>It preserves verified student theses, capstone projects, and research papers while fostering peer-to-peer methodology support.</p>"
+    },
+    help: {
+      title: "Help and Support",
+      html: "<p>Need help submitting a PDF, updating your researcher profile, or requesting a metadata correction? Visit the <strong>FAQ</strong> section in the sidebar or contact your department's ARCH moderator.</p>"
+    },
+    contact: {
+      title: "Contact Information",
+      html: "<p><strong>ARCH Repository Office</strong><br/>University of Science and Technology of Southern Philippines (USTP)<br/>Claro M. Recto Avenue, Lapasan, Cagayan de Oro City</p><p>Email: <strong>arch.repository@ustp.edu.ph</strong></p>"
+    },
+    privacy: {
+      title: "Privacy Policy",
+      html: "<p>ARCH collects only the profile information needed to verify academic affiliation and attribute research outputs. You can control whether your profile appears in the public Researchers directory at any time under <strong>Settings</strong>.</p>"
+    },
+    terms: {
+      title: "Terms of Use",
+      html: "<p>All documents archived in ARCH remain the intellectual property of their respective authors. Users agree to cite sources properly and not redistribute restricted manuscripts without author permission.</p>"
+    }
+  };
+
+  const state = {
+    session: null,
+    profile: null,
+    authMode: "signin",
+    currentView: "home",
+    categories: [],
+    papers: [],
+    bookmarks: new Set(),
+    notifications: [],
+    faculty: [],
+    researchers: [],
+    hubPosts: [],
+    visibleCount: 10,
+    activePaperId: null,
+    adminTab: "submissions",
+    yrTab: "submissions",
+    searchHistory: JSON.parse(localStorage.getItem("arch_search_history") || "[]"),
+    recentlyVisited: JSON.parse(localStorage.getItem("arch_recent_visits") || "[]")
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function showMessage(el, text, type = "") {
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "message" + (type ? ` ${type}` : "");
+  }
+
+  function getRankInfo(points) {
+    const pts = Number(points || 0);
+    const level = Math.floor(pts / 5);
+    return { pts, level };
+  }
+
+  function getProfileCompletionStatus(profile) {
+    const hasName = Boolean(profile?.full_name && profile.full_name.trim().length >= 2);
+    const hasStrand = Boolean(profile?.strand && profile.strand.trim().length > 0);
+    const hasGrade = Boolean((profile?.grade_level && profile.grade_level.trim().length > 0) || profile?.is_graduated);
+    const hasInterests = Array.isArray(profile?.research_interests) && profile.research_interests.length > 0;
+
+    return {
+      isComplete: hasName && hasStrand && hasGrade && hasInterests,
+      items: [
+        { label: "Full Name", done: hasName, value: profile?.full_name || "Missing" },
+        { label: "College / Strand", done: hasStrand, value: profile?.strand || "Missing" },
+        { label: "Grade / Year Level", done: hasGrade, value: profile?.is_graduated ? "Graduated / Alumni" : (profile?.grade_level || "Missing") },
+        { label: "Research Interests", done: hasInterests, value: hasInterests ? profile.research_interests.join(", ") : "Missing (add at least 1 topic)" }
+      ]
+    };
+  }
+
+  function populateSelectOptions() {
+    const strandOptions = COURSES_AND_STRANDS.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+    const typeOptions = RESEARCH_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
+    const yearOptions = RECENT_YEARS.map((y) => `<option value="${y}">${y}</option>`).join("") + `<option value="custom">Before 2015 (Custom)...</option>`;
+
+    $("complete-strand").innerHTML = `<option value="">Select College / Strand</option>${strandOptions}`;
+    $("home-course-select").innerHTML = `<option value="">Courses / Strands</option>${strandOptions}`;
+    $("strand-filter").innerHTML = `<option value="">All courses</option>${strandOptions}`;
+    $("researcher-strand-filter").innerHTML = `<option value="">All courses</option>${strandOptions}`;
+    $("settings-strand").innerHTML = `<option value="">Select College / Strand</option>${strandOptions}`;
+    $("sub-strand").innerHTML = `<option value="">Select Course / Strand</option>${strandOptions}`;
+
+    $("home-type-select").innerHTML = `<option value="">Research Types</option>${typeOptions}`;
+    $("type-filter").innerHTML = `<option value="">All types</option>${typeOptions}`;
+    $("sub-type").innerHTML = typeOptions;
+
+    $("home-year-select").innerHTML = `<option value="">Year Published</option>${yearOptions}`;
+    $("year-filter").innerHTML = `<option value="">All years</option>${yearOptions}`;
+  }
+
+  function populateCategorySelects() {
+    const catOptions = state.categories
+      .map((c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`)
+      .join("");
+
+    $("home-category-select").innerHTML = `<option value="">Research Categories</option>${catOptions}`;
+    $("category-filter").innerHTML = `<option value="">All categories</option>${catOptions}`;
+    $("sub-category").innerHTML = `<option value="">Select Category</option>${catOptions}`;
+    $("hub-post-category").innerHTML = `<option value="General">General Research</option>${catOptions}`;
+    $("hub-filter-category").innerHTML = `<option value="">All Topics</option><option value="General">General Research</option>${catOptions}`;
+  }
+
+  function bindYearCombo(selectId, customInputId, onChange) {
+    const sel = $(selectId);
+    const inp = $(customInputId);
+    sel.addEventListener("change", () => {
+      if (sel.value === "custom") {
+        inp.hidden = false;
+        inp.focus();
+      } else {
+        inp.hidden = true;
+        inp.value = "";
+      }
+      if (onChange) onChange();
+    });
+    if (onChange) {
+      inp.addEventListener("input", onChange);
+    }
+  }
+
+  function getSelectedYear(selectId, customInputId) {
+    const sel = $(selectId);
+    const inp = $(customInputId);
+    if (sel.value === "custom") return inp.value.trim();
+    return sel.value;
+  }
+
+  function setView(viewName) {
+    state.currentView = viewName;
+    const panels = [
+      "home",
+      "repository",
+      "details",
+      "your-research",
+      "collaboration",
+      "researchers",
+      "faculty",
+      "rankings",
+      "faq",
+      "settings",
+      "admin"
+    ];
+
+    panels.forEach((name) => {
+      const el = $(`${name}-panel`);
+      if (el) el.hidden = name !== viewName;
+    });
+
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.view === viewName);
+    });
+
+    // close mobile drawer if open
+    if (window.innerWidth <= 900) {
+      $("side-nav").classList.add("collapsed");
+      $("nav-backdrop").hidden = true;
+      $("menu-toggle").setAttribute("aria-expanded", "false");
+    }
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (viewName === "home") renderHome();
+    if (viewName === "repository") renderRepository();
+    if (viewName === "your-research") renderYourResearch();
+    if (viewName === "collaboration") renderCollaborationHub();
+    if (viewName === "researchers") renderResearchers();
+    if (viewName === "faculty") renderFaculty();
+    if (viewName === "rankings") renderRankings();
+    if (viewName === "settings") fillSettingsForm();
+    if (viewName === "admin") renderAdminDashboard();
+  }
+
+  function updateSidebarAccount() {
+    const p = state.profile;
+    if (!p) return;
+    const name = p.full_name || p.email || "ARCH User";
+    const { pts, level } = getRankInfo(p.helpfulness_points);
+
+    $("sidebar-user-name").textContent = name;
+    $("sidebar-user-rank").textContent = `Level ${level} · ${pts} pts`;
+    $("sidebar-user-email").textContent = p.email || "";
+
+    const avatarEl = $("account-avatar");
+    if (p.avatar_url) {
+      avatarEl.innerHTML = `<img src="${escapeHtml(p.avatar_url)}" alt="${escapeHtml(name)}" />`;
+    } else {
+      avatarEl.textContent = name.charAt(0).toUpperCase();
+    }
+
+    const isModerator = p.role === "admin" || p.role === "faculty";
+    $("nav-admin").hidden = !isModerator;
+  }
+
+  async function refreshNotifications() {
+    if (!state.profile) return;
+    try {
+      state.notifications = await db.listNotifications(state.profile.id);
+      const unread = state.notifications.filter((n) => !n.is_read).length;
+      const badge = $("notif-badge");
+      badge.hidden = unread === 0;
+      badge.textContent = String(unread);
+
+      const list = $("notif-list");
+      if (!state.notifications.length) {
+        list.innerHTML = `<p class="notif-empty">No notifications yet.</p>`;
+        return;
+      }
+
+      list.innerHTML = state.notifications
+        .map(
+          (n) => `
+          <button class="notif-item ${n.is_read ? "" : "unread"}" type="button" data-notif-id="${escapeHtml(n.id)}" data-link-view="${escapeHtml(n.link_view || "")}">
+            <strong>${escapeHtml(n.title)}</strong>
+            <span>${escapeHtml(n.body)}</span>
+            <small>${new Date(n.created_at).toLocaleDateString()}</small>
+          </button>`
+        )
+        .join("");
+
+      list.querySelectorAll(".notif-item").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await db.markNotificationRead(btn.dataset.notifId);
+          $("notif-popover").hidden = true;
+          await refreshNotifications();
+          if (btn.dataset.linkView) setView(btn.dataset.linkView);
+        });
+      });
+    } catch (err) {
+      console.error("Notification refresh failed:", err);
+    }
+  }
+
+  async function bootstrapApp(session) {
+    state.session = session;
     const user = session.user;
-    const ticket = ++routeTicket;
+    let profile = await db.getProfile(user.id);
 
-    const { data: profile, error } = await supabaseClient
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (ticket !== routeTicket) return;
-
-    currentUser = user;
-    routedUserId = user.id;
-
-    if (error) {
-      await supabaseClient.auth.signOut();
-      showSignedOut(`We could not verify your ARCH account (${error.message}). Run supabase/arch_complete.sql first, then sign in again.`);
+    if (!profile || !profile.registration_completed) {
+      document.body.classList.add("is-auth");
+      $("auth-panel").hidden = true;
+      $("complete-panel").hidden = false;
+      $("header-actions").hidden = true;
+      $("complete-email").textContent = user.email || "";
+      $("complete-name").value = profile?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || "";
+      $("complete-strand").value = profile?.strand || "";
+      $("complete-grade").value = profile?.grade_level || "";
       return;
     }
 
-    currentProfile = profile;
-    if (profile?.registration_completed) {
-      await showApp(user, profile);
-    } else {
-      showCompletion(user);
-    }
-  } catch (err) {
-    console.error("routeSession error:", err);
-    showSignedOut(`Something went wrong while opening your account: ${err?.message || err}`);
-  }
-}
+    state.profile = profile;
+    document.body.classList.remove("is-auth");
+    $("auth-panel").hidden = true;
+    $("complete-panel").hidden = true;
+    $("header-actions").hidden = false;
 
-/* navigation */
+    const [categories, papers, bookmarkRows] = await Promise.all([
+      db.listCategories(),
+      db.listApprovedResearch(),
+      db.listUserBookmarks(user.id)
+    ]);
 
-function showView(view) {
-  if (!currentProfile?.registration_completed) return;
-  hideAllPanels();
+    state.categories = categories;
+    state.papers = papers;
+    state.bookmarks = new Set(bookmarkRows.map((b) => String(b.research_id)));
 
-  const viewMap = {
-    home: homePanel,
-    repository: repositoryPanel,
-    details: detailsPanel,
-    "your-research": yourResearchPanel,
-    collaboration: collaborationPanel,
-    researchers: researchersPanel,
-    faculty: facultyPanel,
-    rankings: rankingsPanel,
-    faq: faqPanel,
-    settings: settingsPanel,
-    admin: adminPanel
-  };
-
-  const target = viewMap[view] || homePanel;
-  target.hidden = false;
-
-  document.querySelectorAll(".nav-item").forEach((el) => {
-    const active = el.dataset.view === view || (view === "details" && el.dataset.view === "repository");
-    el.classList.toggle("active", active);
-    if (active) el.setAttribute("aria-current", "page");
-    else el.removeAttribute("aria-current");
-  });
-
-  window.scrollTo({ top: 0 });
-
-  if (view === "home") loadHomeData();
-  if (view === "repository") openRepository();
-  if (view === "your-research") loadYourResearch();
-  if (view === "collaboration") loadCollaborationHub();
-  if (view === "researchers") loadResearchers();
-  if (view === "faculty") loadFaculty();
-  if (view === "rankings") loadRankings();
-  if (view === "faq") renderFaq();
-  if (view === "settings") populateSettingsForm();
-  if (view === "admin") openAdminTab("submissions");
-}
-
-function setNav(open) {
-  $("side-nav").classList.toggle("collapsed", !open);
-  $("menu-toggle").setAttribute("aria-expanded", String(open));
-  $("nav-backdrop").hidden = !(open && window.matchMedia("(max-width: 900px)").matches && !document.body.classList.contains("is-auth"));
-}
-
-function closeAccountMenu() {
-  $("account-menu").hidden = true;
-  $("account-button").setAttribute("aria-expanded", "false");
-}
-
-$("menu-toggle").addEventListener("click", () => setNav($("side-nav").classList.contains("collapsed")));
-$("nav-backdrop").addEventListener("click", () => setNav(false));
-
-document.querySelectorAll("[data-view]").forEach((el) => {
-  el.addEventListener("click", () => {
-    closeAccountMenu();
-    showView(el.dataset.view);
-    if (window.matchMedia("(max-width: 900px)").matches) setNav(false);
-  });
-});
-
-$("account-button").addEventListener("click", (event) => {
-  event.stopPropagation();
-  const menu = $("account-menu");
-  menu.hidden = !menu.hidden;
-  $("account-button").setAttribute("aria-expanded", String(!menu.hidden));
-});
-
-document.addEventListener("click", (event) => {
-  if (!$("account")?.contains(event.target)) closeAccountMenu();
-  if (!$("notif-wrap")?.contains(event.target)) {
-    $("notif-popover").hidden = true;
-    $("notif-button").setAttribute("aria-expanded", "false");
-  }
-  if (!event.target.closest(".repo-search-wrap")) {
-    $("search-suggestions").hidden = true;
-  }
-});
-
-/* notifications bell */
-
-$("notif-button").addEventListener("click", (event) => {
-  event.stopPropagation();
-  const pop = $("notif-popover");
-  pop.hidden = !pop.hidden;
-  $("notif-button").setAttribute("aria-expanded", String(!pop.hidden));
-  if (!pop.hidden) loadNotifications();
-});
-
-$("notif-mark-all").addEventListener("click", async () => {
-  if (!supabaseClient || !currentUser) return;
-  await supabaseClient
-    .from("notifications")
-    .update({ is_read: true })
-    .eq("user_id", currentUser.id)
-    .eq("is_read", false);
-  loadNotifications();
-});
-
-async function loadNotifications() {
-  if (!supabaseClient || !currentUser) return;
-  const { data, error } = await supabaseClient
-    .from("notifications")
-    .select("*")
-    .eq("user_id", currentUser.id)
-    .order("created_at", { ascending: false })
-    .limit(20);
-
-  if (error) return;
-  const items = data || [];
-  const unread = items.filter((n) => !n.is_read).length;
-  const badge = $("notif-badge");
-  badge.hidden = unread === 0;
-  badge.textContent = String(unread);
-
-  const list = $("notif-list");
-  list.replaceChildren();
-  if (!items.length) {
-    const empty = document.createElement("p");
-    empty.className = "notif-empty";
-    empty.textContent = "No notifications yet.";
-    list.appendChild(empty);
-    return;
+    populateCategorySelects();
+    updateSidebarAccount();
+    await refreshNotifications();
+    setView("home");
   }
 
-  items.forEach((n) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `notif-item ${n.is_read ? "" : "unread"}`.trim();
-
-    const title = document.createElement("strong");
-    title.textContent = n.title;
-    const body = document.createElement("span");
-    body.textContent = n.body;
-    const time = document.createElement("small");
-    time.textContent = DATA.formatDate(n.created_at);
-
-    btn.append(title, body, time);
-    btn.addEventListener("click", async () => {
-      if (!n.is_read) {
-        await supabaseClient.from("notifications").update({ is_read: true }).eq("id", n.id);
-        loadNotifications();
-      }
-      $("notif-popover").hidden = true;
-      if (n.link_view) showView(n.link_view);
-    });
-    list.appendChild(btn);
-  });
-}
-
-/* sign out confirmation modal */
-
-function openSignOutModal() {
-  closeAccountMenu();
-  lastFocus = document.activeElement;
-  $("signout-desc").textContent = "You will need to sign in again to access your ARCH account.";
-  $("signout-overlay").hidden = false;
-  $("signout-cancel").focus();
-}
-
-function closeSignOutModal() {
-  $("signout-overlay").hidden = true;
-  $("signout-confirm").disabled = false;
-  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
-}
-
-$("menu-sign-out").addEventListener("click", openSignOutModal);
-$("complete-cancel").addEventListener("click", openSignOutModal);
-$("settings-sign-out").addEventListener("click", openSignOutModal);
-$("signout-cancel").addEventListener("click", closeSignOutModal);
-$("signout-overlay").addEventListener("click", (event) => {
-  if (event.target === $("signout-overlay")) closeSignOutModal();
-});
-
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    closeAccountMenu();
-    $("notif-popover").hidden = true;
-    $("cite-overlay").hidden = true;
-    $("legal-overlay").hidden = true;
-    $("submit-modal-overlay").hidden = true;
-    if (!$("signout-overlay").hidden) closeSignOutModal();
-  }
-});
-
-$("signout-confirm").addEventListener("click", async () => {
-  if (!supabaseClient) return;
-  $("signout-confirm").disabled = true;
-  const { error } = await supabaseClient.auth.signOut();
-  if (error) {
-    $("signout-desc").textContent = `Could not sign out: ${error.message}`;
-    $("signout-confirm").disabled = false;
-    return;
-  }
-  $("signout-overlay").hidden = true;
-  $("signout-confirm").disabled = false;
-  showSignedOut();
-});
-
-/* sign in and account creation */
-
-function updateAuthMode(mode) {
-  authMode = mode;
-  const isSignIn = mode === "signin";
-  $("auth-eyebrow").textContent = isSignIn ? "Please enter your details to sign in" : "Create your account to get started";
-  $("auth-title").textContent = isSignIn ? "Welcome Back!" : "Create Account";
-  $("sign-in-button").textContent = isSignIn ? "Sign In" : "Sign Up";
-  $("google-sign-in-button").querySelector("span").textContent = isSignIn ? "Sign in with Google" : "Sign up with Google";
-  $("password").autocomplete = isSignIn ? "current-password" : "new-password";
-  $("password").minLength = isSignIn ? 0 : 8;
-  $("password").placeholder = isSignIn ? "Password" : "Password (at least 8 characters)";
-  $("forgot-password").hidden = !isSignIn;
-  $("auth-switch-copy").innerHTML = isSignIn
-    ? 'New to ARCH? <button id="switch-auth-mode" class="text-link" type="button">Create an account</button>'
-    : 'Already have an account? <button id="switch-auth-mode" class="text-link" type="button">Sign in</button>';
-  setMessage($("auth-message"), "");
-}
-
-$("auth-switch-copy").addEventListener("click", (event) => {
-  if (event.target.closest("#switch-auth-mode")) updateAuthMode(authMode === "signin" ? "signup" : "signin");
-});
-
-$("auth-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!supabaseClient) {
-    setMessage($("auth-message"), "ARCH is not connected to Supabase yet. Check js/supabase-config.js.", "error");
-    return;
-  }
-  const email = $("email").value.trim();
-  const password = $("password").value;
-  const button = $("sign-in-button");
-  button.disabled = true;
-  setMessage($("auth-message"), authMode === "signin" ? "Signing in..." : "Creating your account...");
-
-  if (authMode === "signin") {
-    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
-    button.disabled = false;
-    if (error) {
-      const wrong = /invalid login credentials/i.test(error.message);
-      setMessage(
-        $("auth-message"),
-        wrong ? "Incorrect email or password. If you registered with Google, use Sign in with Google." : error.message,
-        "error"
-      );
-    }
-    return;
-  }
-
-  const { data, error } = await supabaseClient.auth.signUp({
-    email,
-    password,
-    options: { emailRedirectTo: window.location.origin + window.location.pathname }
-  });
-  button.disabled = false;
-
-  if (error) {
-    setMessage($("auth-message"), error.message, "error");
-  } else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-    setMessage($("auth-message"), "An account with this email already exists. Sign in instead.", "error");
-  } else if (!data.session) {
-    setMessage($("auth-message"), "Account created. Check your email to confirm it, then sign in.", "success");
-  }
-});
-
-$("forgot-password").addEventListener("click", async () => {
-  if (!supabaseClient) return;
-  const email = $("email").value.trim();
-  if (!email) {
-    setMessage($("auth-message"), "Enter your email address first, then select Forgot Password.", "error");
-    $("email").focus();
-    return;
-  }
-  setMessage($("auth-message"), "Sending password reset email...");
-  const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-    redirectTo: window.location.origin + window.location.pathname
-  });
-  if (error) setMessage($("auth-message"), error.message, "error");
-  else setMessage($("auth-message"), "If an account exists for that email, a password reset link has been sent.", "success");
-});
-
-$("google-sign-in-button").addEventListener("click", async () => {
-  if (!supabaseClient) return;
-  setMessage($("auth-message"), "Redirecting to Google...");
-  const { error } = await supabaseClient.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: window.location.origin + window.location.pathname }
-  });
-  if (error) setMessage($("auth-message"), error.message, "error");
-});
-
-/* first-time registration completion */
-
-$("complete-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!supabaseClient || !currentUser) return;
-
-  const fullName = $("complete-name").value.trim().replace(/\s+/g, " ");
-  const strand = $("complete-strand").value;
-  const gradeLevel = $("complete-grade").value.trim();
-  const needsPassword = !$("complete-password-fields").hidden;
-  const password = $("complete-password").value;
-
-  if (fullName.length < 2) return setMessage($("complete-message"), "Please enter your full name.", "error");
-  if (!strand) return setMessage($("complete-message"), "Please select your college or strand.", "error");
-  if (needsPassword) {
-    if (password.length < 8) return setMessage($("complete-message"), "Your password must be at least 8 characters.", "error");
-    if (password !== $("complete-password-confirm").value) return setMessage($("complete-message"), "The two passwords do not match.", "error");
-  }
-
-  const button = $("complete-submit");
-  button.disabled = true;
-  setMessage($("complete-message"), "Saving your account...");
-
-  const update = { data: { full_name: fullName } };
-  if (needsPassword) update.password = password;
-  const { error: updateError } = await supabaseClient.auth.updateUser(update);
-  if (updateError) {
-    button.disabled = false;
-    return setMessage($("complete-message"), updateError.message, "error");
-  }
-  if (needsPassword) passwordAlreadySet = true;
-
-  const { data: profile, error: profileError } = await supabaseClient
-    .from("profiles")
-    .upsert(
-      {
-        id: currentUser.id,
-        email: currentUser.email,
-        full_name: fullName,
-        strand,
-        grade_level: gradeLevel,
-        registration_completed: true,
-        updated_at: new Date().toISOString()
-      },
-      { onConflict: "id" }
-    )
-    .select("*")
-    .single();
-
-  button.disabled = false;
-  if (profileError) {
-    return setMessage($("complete-message"), `Could not save your profile: ${profileError.message}`, "error");
-  }
-  currentProfile = profile;
-  await showApp(currentUser, profile);
-});
-
-/* categories and bookmarks cache */
-
-async function loadCategories() {
-  const { data, error } = await supabaseClient
-    .from("categories")
-    .select("*")
-    .order("sort_order", { ascending: true });
-
-  categoriesCache = !error && data?.length ? data : DATA.DEFAULT_CATEGORIES;
-  const names = categoriesCache.map((c) => c.name);
-  populateSelectList($("category-filter"), names, "All categories");
-  populateSelectList($("sub-category"), names, "Select Category");
-  populateSelectList($("hub-post-category"), names, "General Research");
-  populateSelectList($("hub-filter-category"), names, "All Topics");
-}
-
-async function loadUserBookmarks() {
-  if (!currentUser) return;
-  const { data } = await supabaseClient
-    .from("bookmarks")
-    .select("research_id")
-    .eq("user_id", currentUser.id);
-
-  bookmarkedIds = new Set((data || []).map((row) => row.research_id));
-}
-
-async function toggleBookmark(researchId, buttonEl) {
-  if (!currentUser) return;
-  const isSaved = bookmarkedIds.has(researchId);
-  if (isSaved) {
-    await supabaseClient.from("bookmarks").delete().eq("user_id", currentUser.id).eq("research_id", researchId);
-    bookmarkedIds.delete(researchId);
-  } else {
-    await supabaseClient.from("bookmarks").insert({ user_id: currentUser.id, research_id: researchId });
-    bookmarkedIds.add(researchId);
-  }
-  if (buttonEl) {
-    buttonEl.textContent = bookmarkedIds.has(researchId) ? "Saved" : "Save";
-    buttonEl.classList.toggle("button-primary", bookmarkedIds.has(researchId));
-    buttonEl.classList.toggle("button-outline", !bookmarkedIds.has(researchId));
-  }
-}
-
-/* citation modal */
-
-async function openCitationModal(paper, countBadgeEl) {
-  activeCitePaper = paper;
-  const cites = DATA.buildCitations(paper);
-  $("cite-apa").textContent = cites.apa;
-  $("cite-mla").textContent = cites.mla;
-  $("cite-chicago").textContent = cites.chicago;
-  setMessage($("cite-feedback"), "");
-  $("cite-overlay").hidden = false;
-
-  const { data: updatedCount } = await supabaseClient.rpc("increment_research_citation", { paper_id: paper.id });
-  if (typeof updatedCount === "number" && updatedCount > 0) {
-    paper.citation_count = updatedCount;
-    if (countBadgeEl) countBadgeEl.textContent = `Cited ${updatedCount} ${updatedCount === 1 ? "time" : "times"}`;
-  }
-}
-
-$("cite-close").addEventListener("click", () => ($("cite-overlay").hidden = true));
-$("cite-overlay").addEventListener("click", (e) => {
-  if (e.target === $("cite-overlay")) $("cite-overlay").hidden = true;
-});
-
-document.querySelectorAll("[data-copy-target]").forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    const text = $(btn.dataset.copyTarget)?.textContent || "";
-    await navigator.clipboard.writeText(text);
-    setMessage($("cite-feedback"), "Citation copied to clipboard.", "success");
-  });
-});
-
-/* homepage sections */
-
-$("home-year-select").addEventListener("change", () => {
-  const custom = $("home-year-custom");
-  const isCustom = $("home-year-select").value === "custom";
-  custom.hidden = !isCustom;
-  if (isCustom) custom.focus();
-});
-
-$("home-search-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  $("search-input").value = $("home-search-input").value.trim();
-  $("strand-filter").value = $("home-course-select").value;
-  $("type-filter").value = $("home-type-select").value;
-
-  const homeYear = $("home-year-select").value;
-  if (homeYear === "custom") {
-    $("year-filter").value = "custom";
-    $("year-custom-filter").hidden = false;
-    $("year-custom-filter").value = $("home-year-custom").value;
-  } else {
-    $("year-filter").value = homeYear;
-    $("year-custom-filter").hidden = true;
-    $("year-custom-filter").value = "";
-  }
-  showView("repository");
-});
-
-async function loadHomeData() {
-  if (!supabaseClient) return;
-  const { data: approvedPapers } = await supabaseClient
-    .from("research")
-    .select("*")
-    .eq("status", "approved")
-    .order("created_at", { ascending: false })
-    .limit(500);
-
-  const papers = approvedPapers || [];
-  renderHomeCategories(papers);
-  renderFeaturedResearch(papers);
-  renderPopularTopics(papers);
-  renderRecentlyAdded(papers);
-  renderExploreByCourses(papers);
-}
-
-function renderHomeCategories(papers) {
-  const grid = $("home-categories-grid");
-  grid.replaceChildren();
-
-  const counts = new Map();
-  papers.forEach((p) => {
-    if (p.category) counts.set(p.category, (counts.get(p.category) || 0) + 1);
-  });
-
-  categoriesCache.forEach((cat) => {
-    const count = counts.get(cat.name) || 0;
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "category-card";
-
-    const top = document.createElement("div");
-    top.className = "cat-top";
-    const icon = document.createElement("span");
-    icon.className = "cat-icon";
-    icon.innerHTML = DATA.CATEGORY_ICONS[cat.icon_key] || DATA.CATEGORY_ICONS.book;
-
-    const badge = document.createElement("span");
-    badge.className = "cat-count";
-    badge.textContent = `${count} ${count === 1 ? "paper" : "papers"}`;
-    top.append(icon, badge);
-
-    const title = document.createElement("h3");
-    title.textContent = cat.name;
-    const desc = document.createElement("p");
-    desc.textContent = cat.description || "";
-
-    card.append(top, title, desc);
-    card.addEventListener("click", () => {
-      $("search-input").value = "";
-      $("strand-filter").value = "";
-      $("year-filter").value = "";
-      $("type-filter").value = "";
-      $("category-filter").value = cat.name;
-      showView("repository");
-    });
-    grid.appendChild(card);
-  });
-}
-
-function renderFeaturedResearch(papers) {
-  const grid = $("featured-research");
-  grid.replaceChildren();
-  const featured = papers.filter((p) => p.is_featured).slice(0, 4);
-
-  if (!featured.length) {
-    const empty = document.createElement("p");
-    empty.className = "empty-box";
-    empty.textContent = "No featured research available yet.";
-    grid.appendChild(empty);
-    return;
-  }
-
-  featured.forEach((paper) => {
-    const card = document.createElement("article");
-    card.className = "featured-card";
-
-    const meta = document.createElement("div");
-    meta.className = "card-meta";
-    [paper.category, paper.academic_year].filter(Boolean).forEach((val) => {
-      const pill = document.createElement("span");
-      pill.className = "pill";
-      pill.textContent = val;
-      meta.appendChild(pill);
-    });
-
-    const title = document.createElement("h3");
-    title.textContent = paper.title;
-
-    const authors = document.createElement("p");
-    authors.className = "card-authors";
-    authors.textContent = paper.authors ? `By ${paper.authors}` : "Authors not listed";
-
-    const abstract = document.createElement("p");
-    abstract.className = "card-abstract";
-    const preview = (paper.abstract || "No abstract available.").slice(0, 170);
-    abstract.textContent = preview.length === 170 ? `${preview}...` : preview;
-
-    const footer = document.createElement("div");
-    footer.className = "featured-footer";
-
-    const viewBtn = document.createElement("button");
-    viewBtn.type = "button";
-    viewBtn.className = "button button-primary button-sm";
-    viewBtn.textContent = "View Research";
-    viewBtn.addEventListener("click", () => openResearchDetails(paper));
-
-    const citeCount = document.createElement("span");
-    citeCount.className = "citation-badge";
-    const num = paper.citation_count || 0;
-    citeCount.textContent = `Cited ${num} ${num === 1 ? "time" : "times"}`;
-
-    footer.append(viewBtn, citeCount);
-    card.append(meta, title, authors, abstract, footer);
-    grid.appendChild(card);
-  });
-}
-
-function renderPopularTopics(papers) {
-  const grid = $("popular-topics");
-  grid.replaceChildren();
-
-  const activity = new Map();
-  papers.forEach((p) => {
-    const topic = (p.subcategory || p.category || "").trim();
-    if (!topic) return;
-    const prev = activity.get(topic) || { count: 0, score: 0 };
-    prev.count += 1;
-    prev.score += 1 + (p.view_count || 0) + (p.citation_count || 0) * 2;
-    activity.set(topic, prev);
-  });
-
-  const ranked = [...activity.entries()]
-    .sort((a, b) => b[1].score - a[1].score)
-    .slice(0, 8);
-
-  if (!ranked.length) {
-    const empty = document.createElement("p");
-    empty.className = "empty-box";
-    empty.textContent = "Popular topics will appear here once research papers are published.";
-    grid.appendChild(empty);
-    return;
-  }
-
-  ranked.forEach(([topic, info]) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "topic-card";
-    const title = document.createElement("strong");
-    title.textContent = topic;
-    const count = document.createElement("span");
-    count.textContent = `${info.count} related ${info.count === 1 ? "study" : "studies"}`;
-    btn.append(title, count);
-    btn.addEventListener("click", () => {
-      $("search-input").value = topic;
-      $("category-filter").value = "";
-      $("strand-filter").value = "";
-      showView("repository");
-    });
-    grid.appendChild(btn);
-  });
-}
-
-function renderRecentlyAdded(papers) {
-  const grid = $("recent-research");
-  grid.replaceChildren();
-  const recent = papers.slice(0, 4);
-
-  if (!recent.length) {
-    const empty = document.createElement("p");
-    empty.className = "empty-box";
-    empty.textContent = "No approved research papers have been published yet.";
-    grid.appendChild(empty);
-    return;
-  }
-
-  recent.forEach((paper) => {
-    grid.appendChild(createResearchCard(paper, "", true));
-  });
-}
-
-function renderExploreByCourses(papers) {
-  const grid = $("home-courses-grid");
-  grid.replaceChildren();
-
-  const counts = new Map();
-  papers.forEach((p) => {
-    if (p.strand) counts.set(p.strand, (counts.get(p.strand) || 0) + 1);
-  });
-
-  DATA.COURSES_AND_STRANDS.forEach((course) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "course-card";
-    const label = document.createElement("span");
-    label.textContent = course;
-    const pill = document.createElement("span");
-    pill.className = "pill";
-    pill.textContent = String(counts.get(course) || 0);
-    btn.append(label, pill);
-
-    btn.addEventListener("click", () => {
-      $("search-input").value = "";
-      $("category-filter").value = "";
-      $("year-filter").value = "";
-      $("type-filter").value = "";
-      $("strand-filter").value = course;
-      showView("repository");
-    });
-    grid.appendChild(btn);
-  });
-}
-
-/* research repository */
-
-async function openRepository() {
-  repoPageLimit = 12;
-  renderSearchHistory();
-  await Promise.all([loadRepositoryStats(), loadResearch()]);
-}
-
-async function loadRepositoryStats() {
-  const [{ count: paperCount }, { data: approvedRows }, { count: researcherCount }] = await Promise.all([
-    supabaseClient.from("research").select("id", { count: "exact", head: true }).eq("status", "approved"),
-    supabaseClient.from("research").select("subcategory, category").eq("status", "approved"),
-    supabaseClient.from("profiles").select("id", { count: "exact", head: true }).eq("registration_completed", true)
-  ]);
-
-  const distinctTopics = new Set(
-    (approvedRows || []).map((r) => r.subcategory || r.category).filter(Boolean)
-  );
-
-  $("stat-papers").textContent = String(paperCount || 0);
-  $("stat-topics").textContent = String(distinctTopics.size);
-  $("stat-researchers").textContent = String(researcherCount || 0);
-  $("stat-categories").textContent = String(categoriesCache.length || 9);
-}
-
-$("year-filter").addEventListener("change", () => {
-  const custom = $("year-custom-filter");
-  const isCustom = $("year-filter").value === "custom";
-  custom.hidden = !isCustom;
-  if (isCustom) custom.focus();
-  else loadResearch();
-});
-
-$("year-custom-filter").addEventListener("change", loadResearch);
-["strand-filter", "category-filter", "type-filter", "sort-filter"].forEach((id) => {
-  $(id).addEventListener("change", () => {
-    repoPageLimit = 12;
-    loadResearch();
-  });
-});
-
-$("clear-filters").addEventListener("click", () => {
-  $("search-input").value = "";
-  $("strand-filter").value = "";
-  $("year-filter").value = "";
-  $("year-custom-filter").hidden = true;
-  $("year-custom-filter").value = "";
-  $("category-filter").value = "";
-  $("type-filter").value = "";
-  $("sort-filter").value = "newest";
-  repoPageLimit = 12;
-  loadResearch();
-});
-
-$("search-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  $("search-suggestions").hidden = true;
-  const term = $("search-input").value.trim();
-  if (term) saveSearchHistory(term);
-  repoPageLimit = 12;
-  loadResearch();
-});
-
-$("search-input").addEventListener("input", () => {
-  const term = $("search-input").value.trim().toLowerCase();
-  const box = $("search-suggestions");
-  if (term.length < 2 || !lastRepoResults.length) {
-    box.hidden = true;
-    return;
-  }
-  const matches = lastRepoResults
-    .filter((p) => p.title?.toLowerCase().includes(term) || p.keywords?.toLowerCase().includes(term))
-    .slice(0, 5);
-
-  box.replaceChildren();
-  if (!matches.length) {
-    box.hidden = true;
-    return;
-  }
-  matches.forEach((m) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "suggestion-item";
-    item.textContent = m.title;
-    item.addEventListener("click", () => {
-      $("search-input").value = m.title;
-      box.hidden = true;
-      loadResearch();
-    });
-    box.appendChild(item);
-  });
-  box.hidden = false;
-});
-
-function saveSearchHistory(term) {
-  const key = `arch_search_history_${currentUser?.id || "guest"}`;
-  const existing = JSON.parse(localStorage.getItem(key) || "[]").filter((t) => t.toLowerCase() !== term.toLowerCase());
-  existing.unshift(term);
-  localStorage.setItem(key, JSON.stringify(existing.slice(0, 6)));
-  renderSearchHistory();
-}
-
-function renderSearchHistory() {
-  const key = `arch_search_history_${currentUser?.id || "guest"}`;
-  const history = JSON.parse(localStorage.getItem(key) || "[]");
-  const bar = $("search-history-bar");
-  const chips = $("search-history-chips");
-  chips.replaceChildren();
-
-  if (!history.length) {
-    bar.hidden = true;
-    return;
-  }
-  bar.hidden = false;
-  history.forEach((term) => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "chip-btn";
-    chip.textContent = term;
-    chip.addEventListener("click", () => {
-      $("search-input").value = term;
-      loadResearch();
-    });
-    chips.appendChild(chip);
-  });
-}
-
-$("clear-history").addEventListener("click", () => {
-  const key = `arch_search_history_${currentUser?.id || "guest"}`;
-  localStorage.removeItem(key);
-  renderSearchHistory();
-});
-
-$("load-more-btn").addEventListener("click", () => {
-  repoPageLimit += 12;
-  loadResearch();
-});
-
-async function loadResearch() {
-  if (!supabaseClient) return;
-  const resultsContainer = $("research-results");
-  setMessage($("repository-message"), "Loading research...");
-  resultsContainer.replaceChildren();
-
-  const sortMode = $("sort-filter").value;
-  let query = supabaseClient
-    .from("research")
-    .select("*", { count: "exact" })
-    .eq("status", "approved");
-
-  const searchTerm = $("search-input").value.trim();
-  const strand = $("strand-filter").value;
-  const category = $("category-filter").value;
-  const researchType = $("type-filter").value;
-  const yearSelect = $("year-filter").value;
-  const effectiveYear = yearSelect === "custom" ? $("year-custom-filter").value.trim() : yearSelect;
-
-  if (searchTerm) {
-    query = query.textSearch("search_document", searchTerm, { type: "websearch", config: "english" });
-  }
-  if (strand) query = query.eq("strand", strand);
-  if (category) query = query.eq("category", category);
-  if (researchType) query = query.eq("research_type", researchType);
-  if (effectiveYear) query = query.eq("academic_year", effectiveYear);
-
-  if (sortMode === "oldest") query = query.order("created_at", { ascending: true });
-  else if (sortMode === "alpha") query = query.order("title", { ascending: true });
-  else if (sortMode === "cited") query = query.order("citation_count", { ascending: false });
-  else query = query.order("created_at", { ascending: false });
-
-  query = query.limit(repoPageLimit);
-
-  const { data, count, error } = await query;
-  if (error) {
-    setMessage($("repository-message"), `Search error: ${error.message}`, "error");
-    $("result-count").textContent = "Search unavailable";
-    return;
-  }
-
-  lastRepoResults = data || [];
-  const total = count ?? lastRepoResults.length;
-  $("result-count").textContent = `${total} matching ${total === 1 ? "study" : "studies"}`;
-  setMessage($("repository-message"), "");
-  $("pagination-wrap").hidden = total <= lastRepoResults.length;
-
-  if (!lastRepoResults.length) {
-    const empty = document.createElement("div");
-    empty.className = "empty-state";
-    empty.textContent = "No approved research matched your filters. Try another keyword or clear filters.";
-    resultsContainer.appendChild(empty);
-    return;
-  }
-
-  lastRepoResults.forEach((paper) => {
-    resultsContainer.appendChild(createResearchCard(paper, searchTerm, false));
-  });
-}
-
-function createResearchCard(paper, highlightTerm = "", compactHome = false) {
-  const card = document.createElement("article");
-  card.className = "research-card";
-
-  const meta = document.createElement("div");
-  meta.className = "card-meta";
-  [paper.category, paper.strand, paper.academic_year, paper.research_type]
-    .filter(Boolean)
-    .forEach((val) => {
-      const pill = document.createElement("span");
-      pill.className = "pill";
-      pill.textContent = val;
-      meta.appendChild(pill);
-    });
-
-  const titleBtn = document.createElement("button");
-  titleBtn.type = "button";
-  titleBtn.className = "card-title-link";
-  DATA.appendHighlightedText(titleBtn, paper.title, highlightTerm);
-  titleBtn.addEventListener("click", () => openResearchDetails(paper));
-
-  const authors = document.createElement("p");
-  authors.className = "card-authors";
-  const dateLabel = paper.publication_date ? ` · ${DATA.formatDate(paper.publication_date)}` : "";
-  authors.textContent = `${paper.authors ? `By ${paper.authors}` : "Authors not listed"}${compactHome ? dateLabel : ""}`;
-
-  card.append(meta, titleBtn, authors);
-
-  if (!compactHome) {
-    const abstract = document.createElement("p");
-    abstract.className = "card-abstract";
-    const snippet = (paper.abstract || "No abstract added yet.").slice(0, 210);
-    DATA.appendHighlightedText(abstract, snippet.length === 210 ? `${snippet}...` : snippet, highlightTerm);
-    card.appendChild(abstract);
-
-    if (paper.keywords) {
-      const kw = document.createElement("p");
-      kw.className = "card-keywords";
-      kw.textContent = `Keywords: ${paper.keywords}`;
-      card.appendChild(kw);
-    }
-  }
-
-  const footer = document.createElement("div");
-  footer.className = "card-footer-row";
-
-  const actions = document.createElement("div");
-  actions.className = "card-actions";
-
-  const detailsBtn = document.createElement("button");
-  detailsBtn.type = "button";
-  detailsBtn.className = "button button-secondary button-sm";
-  detailsBtn.textContent = "View Details";
-  detailsBtn.addEventListener("click", () => openResearchDetails(paper));
-
-  const saveBtn = document.createElement("button");
-  saveBtn.type = "button";
-  const isSaved = bookmarkedIds.has(paper.id);
-  saveBtn.className = `button button-sm ${isSaved ? "button-primary" : "button-outline"}`;
-  saveBtn.textContent = isSaved ? "Saved" : "Save";
-  saveBtn.addEventListener("click", () => toggleBookmark(paper.id, saveBtn));
-
-  const citeCount = document.createElement("span");
-  citeCount.className = "citation-badge";
-  const cNum = paper.citation_count || 0;
-  citeCount.textContent = `Cited ${cNum} ${cNum === 1 ? "time" : "times"}`;
-
-  const citeBtn = document.createElement("button");
-  citeBtn.type = "button";
-  citeBtn.className = "button button-outline button-sm";
-  citeBtn.textContent = "Cite";
-  citeBtn.addEventListener("click", () => openCitationModal(paper, citeCount));
-
-  actions.append(detailsBtn, saveBtn, citeBtn);
-  footer.append(actions, citeCount);
-  card.appendChild(footer);
-  return card;
-}
-
-/* full research details page */
-
-$("details-back").addEventListener("click", () => showView("repository"));
-
-async function openResearchDetails(paper) {
-  showView("details");
-  recordRecentlyVisited(paper);
-  supabaseClient.rpc("increment_research_view", { paper_id: paper.id });
-
-  const container = $("details-content");
-  container.replaceChildren();
-
-  const meta = document.createElement("div");
-  meta.className = "card-meta";
-  [paper.category, paper.subcategory, paper.strand, paper.academic_year, paper.research_type]
-    .filter(Boolean)
-    .forEach((val) => {
-      const pill = document.createElement("span");
-      pill.className = "pill";
-      pill.textContent = val;
-      meta.appendChild(pill);
-    });
-
-  const title = document.createElement("h2");
-  title.textContent = paper.title;
-
-  const authors = document.createElement("p");
-  authors.className = "card-authors";
-  authors.textContent = `Authors: ${paper.authors || "Not listed"} · Published ${DATA.formatDate(paper.publication_date || paper.created_at)}`;
-
-  const actionRow = document.createElement("div");
-  actionRow.className = "card-actions";
-
-  const saveBtn = document.createElement("button");
-  saveBtn.type = "button";
-  const isSaved = bookmarkedIds.has(paper.id);
-  saveBtn.className = `button button-sm ${isSaved ? "button-primary" : "button-outline"}`;
-  saveBtn.textContent = isSaved ? "Saved to Bookmarks" : "Bookmark Paper";
-  saveBtn.addEventListener("click", () => toggleBookmark(paper.id, saveBtn));
-
-  const favTopicBtn = document.createElement("button");
-  favTopicBtn.type = "button";
-  favTopicBtn.className = "button button-outline button-sm";
-  favTopicBtn.textContent = `Follow Topic: ${paper.subcategory || paper.category || "General"}`;
-  favTopicBtn.addEventListener("click", () => saveFavoriteTopic(paper.subcategory || paper.category, favTopicBtn));
-
-  const citeBadge = document.createElement("span");
-  citeBadge.className = "citation-badge";
-  citeBadge.textContent = `Cited ${paper.citation_count || 0} times`;
-
-  const citeBtn = document.createElement("button");
-  citeBtn.type = "button";
-  citeBtn.className = "button button-secondary button-sm";
-  citeBtn.textContent = "Cite Study";
-  citeBtn.addEventListener("click", () => openCitationModal(paper, citeBadge));
-
-  actionRow.append(saveBtn, favTopicBtn, citeBtn, citeBadge);
-
-  const absSec = document.createElement("div");
-  absSec.className = "details-section";
-  absSec.innerHTML = "<h3>Abstract</h3>";
-  const absP = document.createElement("p");
-  absP.textContent = paper.abstract || "No abstract provided.";
-  absSec.appendChild(absP);
-
-  const objSec = document.createElement("div");
-  objSec.className = "details-section";
-  objSec.innerHTML = "<h3>Research Objectives</h3>";
-  const objP = document.createElement("p");
-  objP.textContent = paper.objectives || "Objectives were not separately recorded for this entry.";
-  objSec.appendChild(objP);
-
-  const kwSec = document.createElement("div");
-  kwSec.className = "details-section";
-  kwSec.innerHTML = "<h3>Keywords</h3>";
-  const kwP = document.createElement("p");
-  kwP.textContent = paper.keywords || "None listed";
-  kwSec.appendChild(kwP);
-
-  container.append(meta, title, authors, actionRow, absSec, objSec, kwSec);
-
-  if (paper.document_path) {
-    const docSec = document.createElement("div");
-    docSec.className = "details-section";
-    docSec.innerHTML = "<h3>Authorized Document Preview</h3>";
-    const { data, error } = await supabaseClient.storage.from("research-documents").createSignedUrl(paper.document_path, 300);
-    if (!error && data?.signedUrl) {
-      const openLink = document.createElement("a");
-      openLink.href = data.signedUrl;
-      openLink.target = "_blank";
-      openLink.rel = "noopener noreferrer";
-      openLink.className = "button button-primary button-sm";
-      openLink.textContent = "Open / Download PDF";
-      openLink.style.marginBottom = "12px";
-
-      const frame = document.createElement("iframe");
-      frame.className = "pdf-viewer-frame";
-      frame.src = data.signedUrl;
-      frame.title = paper.title;
-      docSec.append(openLink, frame);
-    } else {
-      const warn = document.createElement("p");
-      warn.className = "muted";
-      warn.textContent = "Document preview is currently unavailable or restricted.";
-      docSec.appendChild(warn);
-    }
-    container.appendChild(docSec);
-  }
-
-  loadRelatedStudies(paper);
-}
-
-async function loadRelatedStudies(paper) {
-  const grid = $("related-research-grid");
-  grid.replaceChildren();
-  const { data } = await supabaseClient
-    .from("research")
-    .select("*")
-    .eq("status", "approved")
-    .neq("id", paper.id)
-    .or(`category.eq."${paper.category}",strand.eq."${paper.strand}"`)
-    .limit(4);
-
-  if (!data?.length) {
-    const empty = document.createElement("p");
-    empty.className = "empty-box";
-    empty.textContent = "No related studies found yet. This topic represents an open research opportunity.";
-    grid.appendChild(empty);
-    return;
-  }
-  data.forEach((rel) => grid.appendChild(createResearchCard(rel, "", true)));
-}
-
-function recordRecentlyVisited(paper) {
-  const key = `arch_recent_${currentUser?.id || "guest"}`;
-  const list = JSON.parse(localStorage.getItem(key) || "[]").filter((item) => item.id !== paper.id);
-  list.unshift({
-    id: paper.id,
-    title: paper.title,
-    authors: paper.authors,
-    category: paper.category,
-    academic_year: paper.academic_year
-  });
-  localStorage.setItem(key, JSON.stringify(list.slice(0, 12)));
-}
-
-async function saveFavoriteTopic(topic, btnEl) {
-  if (!topic || !currentUser || !currentProfile) return;
-  const current = new Set(currentProfile.favorite_topics || []);
-  current.add(topic);
-  const updated = [...current];
-  const { error } = await supabaseClient
-    .from("profiles")
-    .update({ favorite_topics: updated })
-    .eq("id", currentUser.id);
-  if (!error) {
-    currentProfile.favorite_topics = updated;
-    if (btnEl) btnEl.textContent = "Topic Saved";
-  }
-}
-
-/* your research workspace and paper submission */
-
-$("open-submit-modal").addEventListener("click", () => {
-  setMessage($("submit-research-msg"), "");
-  $("submit-research-form").reset();
-  $("submit-modal-overlay").hidden = false;
-});
-
-$("close-submit-modal").addEventListener("click", () => ($("submit-modal-overlay").hidden = true));
-$("cancel-submit-btn").addEventListener("click", () => ($("submit-modal-overlay").hidden = true));
-
-$("sub-category").addEventListener("change", () => {
-  const selected = $("sub-category").value;
-  const found = categoriesCache.find((c) => c.name === selected);
-  populateSelectList($("sub-subcategory"), found?.subcategories || [], "Select Subcategory");
-});
-
-$("submit-research-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!supabaseClient || !currentUser) return;
-
-  const file = $("sub-file").files?.[0];
-  if (!file) return setMessage($("submit-research-msg"), "Please attach your research PDF.", "error");
-  if (file.size > 20 * 1024 * 1024) return setMessage($("submit-research-msg"), "PDF file must be under 20 MB.", "error");
-
-  const btn = $("confirm-submit-btn");
-  btn.disabled = true;
-  setMessage($("submit-research-msg"), "Uploading PDF and submitting research...");
-
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const storagePath = `pending/${currentUser.id}/${Date.now()}_${safeName}`;
-
-  const { error: uploadError } = await supabaseClient.storage
-    .from("research-documents")
-    .upload(storagePath, file, { contentType: "application/pdf" });
-
-  if (uploadError) {
-    btn.disabled = false;
-    return setMessage($("submit-research-msg"), `Upload failed: ${uploadError.message}`, "error");
-  }
-
-  const { error: insertError } = await supabaseClient.from("research").insert({
-    title: $("sub-title").value.trim(),
-    authors: $("sub-authors").value.trim(),
-    category: $("sub-category").value,
-    subcategory: $("sub-subcategory").value || null,
-    strand: $("sub-strand").value,
-    academic_year: $("sub-year").value.trim(),
-    research_type: $("sub-type").value,
-    abstract: $("sub-abstract").value.trim(),
-    objectives: $("sub-objectives").value.trim(),
-    keywords: $("sub-keywords").value.trim(),
-    document_path: storagePath,
-    submitted_by: currentUser.id,
-    authorized_to_publish: $("sub-authorize").checked,
-    status: "pending"
-  });
-
-  btn.disabled = false;
-  if (insertError) {
-    return setMessage($("submit-research-msg"), `Submission error: ${insertError.message}`, "error");
-  }
-
-  $("submit-modal-overlay").hidden = true;
-  loadYourResearch();
-});
-
-document.querySelectorAll("[data-yr-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("[data-yr-tab]").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    const target = btn.dataset.yrTab;
-    ["submissions", "bookmarks", "topics", "history"].forEach((pane) => {
-      $(`yr-${pane}`).hidden = pane !== target;
-    });
-  });
-});
-
-async function loadYourResearch() {
-  if (!currentUser || !currentProfile) return;
-  const rank = DATA.computeRank(currentProfile.helpfulness_points || 0);
-  const banner = $("workspace-profile-card");
-  banner.replaceChildren();
-
-  const left = document.createElement("div");
-  left.className = "profile-banner-left";
-  const av = document.createElement("div");
-  av.className = "profile-lg-avatar";
-  if (currentProfile.avatar_url) {
-    const img = document.createElement("img");
-    img.src = currentProfile.avatar_url;
-    img.alt = displayName(currentUser, currentProfile);
-    av.appendChild(img);
-  } else {
-    av.textContent = displayName(currentUser, currentProfile).charAt(0).toUpperCase();
-  }
-
-  const info = document.createElement("div");
-  const h3 = document.createElement("h3");
-  h3.textContent = displayName(currentUser, currentProfile);
-  const sub = document.createElement("p");
-  sub.className = "muted";
-  const statusTag = currentProfile.is_graduated ? "Graduated" : currentProfile.grade_level || "Student Researcher";
-  sub.textContent = `${currentProfile.strand || "USTP"} · ${statusTag}`;
-  const interests = document.createElement("p");
-  interests.className = "card-keywords";
-  interests.textContent = `Research Interests: ${(currentProfile.research_interests || []).join(", ") || "None set yet (edit in Settings)"}`;
-  info.append(h3, sub, interests);
-  left.append(av, info);
-
-  const right = document.createElement("div");
-  right.innerHTML = `<span class="pill">Rank Level ${rank.level} · ${rank.label} (${rank.points} helpful replies)</span>`;
-  banner.append(left, right);
-
-  // 1. my submissions
-  const { data: subs } = await supabaseClient
-    .from("research")
-    .select("*")
-    .eq("submitted_by", currentUser.id)
-    .order("created_at", { ascending: false });
-
-  const subPane = $("yr-submissions");
-  subPane.replaceChildren();
-  if (!subs?.length) {
-    subPane.innerHTML = '<p class="empty-box">You have not submitted any research papers yet. Click "+ Submit Research Paper" above to upload your study.</p>';
-  } else {
-    const grid = document.createElement("div");
-    grid.className = "research-grid";
-    subs.forEach((s) => {
-      const card = document.createElement("article");
-      card.className = "research-card";
-      const pillClass = s.status === "approved" ? "pill-success" : s.status === "rejected" ? "pill-danger" : "pill-neutral";
-      card.innerHTML = `
+  function createPaperCard(paper, options = {}) {
+    const isBookmarked = state.bookmarks.has(String(paper.id));
+    const favTopics = new Set(state.profile?.favorite_topics || []);
+    const isFavTopic = paper.category && favTopics.has(paper.category);
+    const statusBadge = options.showStatus
+      ? `<span class="pill ${paper.status === "approved" ? "pill-success" : paper.status === "rejected" ? "pill-danger" : "pill-neutral"}">${escapeHtml(paper.status.toUpperCase())}</span>`
+      : "";
+
+    return `
+      <article class="research-card">
         <div class="card-meta">
-          <span class="pill ${pillClass}">${s.status.toUpperCase()}</span>
-          <span class="pill">${s.category || ""}</span>
-          <span class="pill">${s.academic_year || ""}</span>
+          ${statusBadge}
+          ${paper.category ? `<span class="pill">${escapeHtml(paper.category)}</span>` : ""}
+          ${paper.research_type ? `<span class="pill pill-neutral">${escapeHtml(paper.research_type)}</span>` : ""}
+          ${paper.academic_year ? `<span class="pill pill-neutral">${escapeHtml(paper.academic_year)}</span>` : ""}
         </div>
-        <h3>${s.title}</h3>
-        <p class="card-authors">Submitted ${DATA.formatDate(s.created_at)}</p>
-        ${s.admin_notes ? `<p class="message error">Reviewer note: ${s.admin_notes}</p>` : ""}
-      `;
-      grid.appendChild(card);
-    });
-    subPane.appendChild(grid);
-  }
-
-  // 2. bookmarks
-  const bmPane = $("yr-bookmarks");
-  bmPane.replaceChildren();
-  const { data: bmRows } = await supabaseClient
-    .from("bookmarks")
-    .select("research_id, research(*)")
-    .eq("user_id", currentUser.id);
-  const savedPapers = (bmRows || []).map((r) => r.research).filter(Boolean);
-  if (!savedPapers.length) {
-    bmPane.innerHTML = '<p class="empty-box">No bookmarked research papers yet.</p>';
-  } else {
-    const grid = document.createElement("div");
-    grid.className = "research-grid";
-    savedPapers.forEach((p) => grid.appendChild(createResearchCard(p)));
-    bmPane.appendChild(grid);
-  }
-
-  // 3. favorite topics
-  const topPane = $("yr-topics");
-  topPane.replaceChildren();
-  const favTopics = currentProfile.favorite_topics || [];
-  if (!favTopics.length) {
-    topPane.innerHTML = '<p class="empty-box">No saved topics yet. Open any research study and click "Follow Topic".</p>';
-  } else {
-    const grid = document.createElement("div");
-    grid.className = "topic-grid";
-    favTopics.forEach((t) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "topic-card";
-      btn.innerHTML = `<strong>${t}</strong><span>Explore matching studies</span>`;
-      btn.addEventListener("click", () => {
-        $("search-input").value = t;
-        showView("repository");
-      });
-      grid.appendChild(btn);
-    });
-    topPane.appendChild(grid);
-  }
-
-  // 4. recently visited
-  const histPane = $("yr-history");
-  histPane.replaceChildren();
-  const recent = JSON.parse(localStorage.getItem(`arch_recent_${currentUser.id}`) || "[]");
-  if (!recent.length) {
-    histPane.innerHTML = '<p class="empty-box">Papers you open will appear here for quick access.</p>';
-  } else {
-    const grid = document.createElement("div");
-    grid.className = "research-grid";
-    recent.forEach((item) => {
-      const card = document.createElement("article");
-      card.className = "research-card";
-      card.innerHTML = `
-        <div class="card-meta"><span class="pill">${item.category || "Study"}</span><span class="pill">${item.academic_year || ""}</span></div>
-        <h3>${item.title}</h3>
-        <p class="card-authors">${item.authors || ""}</p>
-      `;
-      const openBtn = document.createElement("button");
-      openBtn.type = "button";
-      openBtn.className = "button button-secondary button-sm";
-      openBtn.textContent = "Open in Repository";
-      openBtn.addEventListener("click", () => {
-        $("search-input").value = item.title;
-        showView("repository");
-      });
-      card.appendChild(openBtn);
-      grid.appendChild(card);
-    });
-    histPane.appendChild(grid);
-  }
-}
-
-/* collaboration hub with conduct agreement gate */
-
-$("accept-hub-rules").addEventListener("click", async () => {
-  if (!currentUser) return;
-  const { error } = await supabaseClient
-    .from("profiles")
-    .update({ hub_rules_accepted: true })
-    .eq("id", currentUser.id);
-  if (!error) {
-    currentProfile.hub_rules_accepted = true;
-    loadCollaborationHub();
-  }
-});
-
-$("hub-post-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!currentUser) return;
-  setMessage($("hub-message"), "Posting question...");
-
-  const { error } = await supabaseClient.from("hub_posts").insert({
-    author_id: currentUser.id,
-    title: $("hub-post-title").value.trim(),
-    category: $("hub-post-category").value || "General",
-    resource_url: $("hub-post-resource").value.trim() || null,
-    body: $("hub-post-body").value.trim()
-  });
-
-  if (error) {
-    setMessage($("hub-message"), `Could not post: ${error.message}`, "error");
-    return;
-  }
-  $("hub-post-form").reset();
-  setMessage($("hub-message"), "Question posted.", "success");
-  renderHubFeed();
-});
-
-$("hub-filter-category").addEventListener("change", renderHubFeed);
-$("hub-search-input").addEventListener("input", renderHubFeed);
-
-async function loadCollaborationHub() {
-  const accepted = Boolean(currentProfile?.hub_rules_accepted);
-  $("hub-rules-gate").hidden = accepted;
-  $("hub-workspace").hidden = !accepted;
-  if (accepted) await renderHubFeed();
-}
-
-async function renderHubFeed() {
-  const feed = $("hub-feed");
-  feed.replaceChildren();
-
-  let query = supabaseClient
-    .from("hub_posts")
-    .select("*, author:profiles!hub_posts_author_id_fkey(full_name, strand, helpfulness_points), replies:hub_replies(*, author:profiles!hub_replies_author_id_fkey(full_name, helpfulness_points))")
-    .eq("is_hidden", false)
-    .order("created_at", { ascending: false })
-    .limit(40);
-
-  const catFilter = $("hub-filter-category").value;
-  if (catFilter) query = query.eq("category", catFilter);
-
-  const { data, error } = await query;
-  if (error) {
-    feed.innerHTML = `<p class="empty-box">Could not load discussions: ${error.message}</p>`;
-    return;
-  }
-
-  const term = $("hub-search-input").value.trim().toLowerCase();
-  const posts = (data || []).filter((p) => !term || p.title.toLowerCase().includes(term) || p.body.toLowerCase().includes(term));
-
-  if (!posts.length) {
-    feed.innerHTML = '<p class="empty-box">No discussions yet. Start the conversation by asking a research question above.</p>';
-    return;
-  }
-
-  posts.forEach((post) => {
-    const thread = document.createElement("article");
-    thread.className = "hub-thread";
-
-    const rank = DATA.computeRank(post.author?.helpfulness_points || 0);
-    const head = document.createElement("div");
-    head.className = "hub-thread-head";
-    head.innerHTML = `
-      <div class="card-meta">
-        <span class="pill">${post.category}</span>
-        <span class="pill pill-neutral">${post.author?.full_name || "Researcher"} · Level ${rank.level}</span>
-      </div>
-      <small class="muted">${DATA.formatDate(post.created_at)}</small>
+        <button class="card-title-link" type="button" data-open-paper="${escapeHtml(paper.id)}">${escapeHtml(paper.title)}</button>
+        <p class="card-authors">${escapeHtml(paper.authors || "Unknown Author")} · ${escapeHtml(paper.strand || "USTP")}</p>
+        <p class="card-abstract">${escapeHtml((paper.abstract || "").slice(0, 200))}${(paper.abstract || "").length > 200 ? "..." : ""}</p>
+        ${paper.keywords ? `<p class="card-keywords"><strong>Keywords:</strong> ${escapeHtml(paper.keywords)}</p>` : ""}
+        ${paper.admin_notes && options.showStatus ? `<p class="message error"><strong>Moderator Notes:</strong> ${escapeHtml(paper.admin_notes)}</p>` : ""}
+        <div class="card-footer-row">
+          <span class="citation-badge">${paper.view_count || 0} views · ${paper.citation_count || 0} citations</span>
+          <div class="card-actions">
+            <button class="button button-secondary button-sm" type="button" data-open-paper="${escapeHtml(paper.id)}">View</button>
+            <button class="button button-outline button-sm" type="button" data-cite-paper="${escapeHtml(paper.id)}">Cite</button>
+            <button class="button button-quiet button-sm" type="button" data-bookmark-paper="${escapeHtml(paper.id)}">${isBookmarked ? "Bookmarked" : "Bookmark"}</button>
+            ${paper.category ? `<button class="button button-quiet button-sm" type="button" data-fav-topic="${escapeHtml(paper.category)}">${isFavTopic ? "★ Topic" : "☆ Topic"}</button>` : ""}
+          </div>
+        </div>
+      </article>
     `;
+  }
 
-    const title = document.createElement("h3");
-    title.textContent = post.title;
-    const body = document.createElement("p");
-    body.className = "card-abstract";
-    body.textContent = post.body;
+  function wirePaperCardActions(container) {
+    if (!container) return;
 
-    thread.append(head, title, body);
+    container.querySelectorAll("[data-open-paper]").forEach((btn) => {
+      btn.addEventListener("click", () => openPaperDetails(btn.dataset.openPaper));
+    });
 
-    if (post.resource_url) {
-      const link = document.createElement("a");
-      link.href = post.resource_url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.className = "text-link";
-      link.textContent = `Shared Resource: ${post.resource_url}`;
-      thread.appendChild(link);
+    container.querySelectorAll("[data-cite-paper]").forEach((btn) => {
+      btn.addEventListener("click", () => openCitationModal(btn.dataset.citePaper));
+    });
+
+    container.querySelectorAll("[data-bookmark-paper]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.bookmarkPaper;
+        const currently = state.bookmarks.has(String(id));
+        const next = await db.toggleBookmark(state.profile.id, Number(id), currently);
+        if (next) state.bookmarks.add(String(id));
+        else state.bookmarks.delete(String(id));
+        btn.textContent = next ? "Bookmarked" : "Bookmark";
+      });
+    });
+
+    container.querySelectorAll("[data-fav-topic]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const topic = btn.dataset.favTopic;
+        const current = new Set(state.profile.favorite_topics || []);
+        if (current.has(topic)) current.delete(topic);
+        else current.add(topic);
+        state.profile = await db.updateProfile(state.profile.id, { favorite_topics: Array.from(current) });
+        btn.textContent = current.has(topic) ? "★ Topic" : "☆ Topic";
+      });
+    });
+  }
+
+  function renderHome() {
+    // 1. Featured Research
+    const featured = state.papers.filter((p) => p.is_featured).slice(0, 4);
+    const featuredEl = $("featured-research");
+    if (!featured.length) {
+      featuredEl.innerHTML = `<p class="empty-box">No featured studies selected yet. Administrators can feature approved papers from the dashboard.</p>`;
+    } else {
+      featuredEl.innerHTML = featured
+        .map(
+          (p) => `
+          <article class="featured-card">
+            <div class="card-meta">
+              <span class="pill">Featured</span>
+              ${p.category ? `<span class="pill pill-neutral">${escapeHtml(p.category)}</span>` : ""}
+              ${p.academic_year ? `<span class="pill pill-neutral">${escapeHtml(p.academic_year)}</span>` : ""}
+            </div>
+            <button class="card-title-link" type="button" data-open-paper="${escapeHtml(p.id)}">${escapeHtml(p.title)}</button>
+            <p class="card-authors">${escapeHtml(p.authors || "Unknown Author")} · ${escapeHtml(p.strand || "")}</p>
+            <p class="card-abstract">${escapeHtml((p.abstract || "").slice(0, 170))}${(p.abstract || "").length > 170 ? "..." : ""}</p>
+            <div class="featured-footer">
+              <span class="citation-badge">${p.view_count || 0} views · ${p.citation_count || 0} citations</span>
+              <button class="button button-primary button-sm" type="button" data-open-paper="${escapeHtml(p.id)}">Read Paper</button>
+            </div>
+          </article>`
+        )
+        .join("");
+      wirePaperCardActions(featuredEl);
     }
 
-    const reportBtn = document.createElement("button");
-    reportBtn.type = "button";
-    reportBtn.className = "text-link";
-    reportBtn.style.justifySelf = "start";
-    reportBtn.textContent = "Report post";
-    reportBtn.addEventListener("click", () => reportContent("hub_post", post.id));
-    thread.appendChild(reportBtn);
-
-    const repliesWrap = document.createElement("div");
-    repliesWrap.className = "hub-replies";
-
-    (post.replies || [])
-      .filter((r) => !r.is_hidden)
-      .forEach((rep) => {
-        const repRank = DATA.computeRank(rep.author?.helpfulness_points || 0);
-        const item = document.createElement("div");
-        item.className = "hub-reply-item";
-        const who = document.createElement("strong");
-        who.style.fontSize = "13px";
-        who.textContent = `${rep.author?.full_name || "Researcher"} (Level ${repRank.level}) · ${DATA.formatDate(rep.created_at)}`;
-        const txt = document.createElement("span");
-        txt.style.fontSize = "14px";
-        txt.textContent = rep.body;
-        item.append(who, txt);
-        repliesWrap.appendChild(item);
-      });
-
-    const replyForm = document.createElement("form");
-    replyForm.className = "hub-reply-form";
-    const replyInput = document.createElement("input");
-    replyInput.type = "text";
-    replyInput.placeholder = "Write a helpful reply (+1 rank point)...";
-    replyInput.required = true;
-    const replyBtn = document.createElement("button");
-    replyBtn.type = "submit";
-    replyBtn.className = "button button-secondary button-sm";
-    replyBtn.textContent = "Reply";
-    replyForm.append(replyInput, replyBtn);
-
-    replyForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const text = replyInput.value.trim();
-      if (!text) return;
-      replyBtn.disabled = true;
-      const { error: repErr } = await supabaseClient.from("hub_replies").insert({
-        post_id: post.id,
-        author_id: currentUser.id,
-        body: text
-      });
-      replyBtn.disabled = false;
-      if (!repErr) {
-        if (post.author_id !== currentUser.id) {
-          currentProfile.helpfulness_points = (currentProfile.helpfulness_points || 0) + 1;
-          refreshSidebarUser();
-        }
-        renderHubFeed();
-      }
+    // 2. Popular Research Topics
+    const topicCounts = {};
+    state.papers.forEach((p) => {
+      if (!p.category) return;
+      topicCounts[p.category] = (topicCounts[p.category] || 0) + 1 + Math.floor((p.view_count || 0) / 5);
     });
+    const sortedTopics = Object.entries(topicCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8);
 
-    repliesWrap.appendChild(replyForm);
-    thread.appendChild(repliesWrap);
-    feed.appendChild(thread);
-  });
-}
+    const topicsEl = $("popular-topics");
+    if (!sortedTopics.length) {
+      topicsEl.innerHTML = `<p class="empty-box">Popular topics will appear automatically as approved studies are added.</p>`;
+    } else {
+      topicsEl.innerHTML = sortedTopics
+        .map(([topic]) => {
+          const count = state.papers.filter((p) => p.category === topic).length;
+          return `
+            <button class="topic-card" type="button" data-topic-jump="${escapeHtml(topic)}">
+              <strong>${escapeHtml(topic)}</strong>
+              <span>${count} approved ${count === 1 ? "study" : "studies"}</span>
+            </button>`;
+        })
+        .join("");
 
-async function reportContent(targetType, targetId) {
-  const reason = window.prompt("Why are you reporting this content?");
-  if (!reason || !reason.trim()) return;
-  await supabaseClient.from("content_reports").insert({
-    reporter_id: currentUser.id,
-    target_type: targetType,
-    target_id: targetId,
-    reason: reason.trim()
-  });
-  window.alert("Thank you. Your report has been sent to the administrators.");
-}
+      topicsEl.querySelectorAll("[data-topic-jump]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          $("category-filter").value = btn.dataset.topicJump;
+          setView("repository");
+        });
+      });
+    }
 
-/* researchers directory */
-
-$("researcher-search").addEventListener("input", loadResearchers);
-$("researcher-strand-filter").addEventListener("change", loadResearchers);
-
-async function loadResearchers() {
-  const grid = $("researchers-grid");
-  grid.replaceChildren();
-
-  let query = supabaseClient
-    .from("profiles")
-    .select("id, full_name, strand, grade_level, is_graduated, research_interests, helpfulness_points")
-    .eq("registration_completed", true)
-    .eq("privacy_public", true)
-    .order("helpfulness_points", { ascending: false })
-    .limit(60);
-
-  const strand = $("researcher-strand-filter").value;
-  if (strand) query = query.eq("strand", strand);
-
-  const { data } = await query;
-  const term = $("researcher-search").value.trim().toLowerCase();
-  const list = (data || []).filter((u) => {
-    if (!term) return true;
-    const interests = (u.research_interests || []).join(" ").toLowerCase();
-    return (u.full_name || "").toLowerCase().includes(term) || interests.includes(term);
-  });
-
-  if (!list.length) {
-    grid.innerHTML = '<p class="empty-box">No public researcher profiles matched your filter.</p>';
-    return;
+    // 3. Recently Added Research
+    const recent = state.papers.slice(0, 4);
+    const recentEl = $("recent-research");
+    if (!recent.length) {
+      recentEl.innerHTML = `<p class="empty-box">No approved research papers in the repository yet.</p>`;
+    } else {
+      recentEl.innerHTML = recent.map((p) => createPaperCard(p)).join("");
+      wirePaperCardActions(recentEl);
+    }
   }
 
-  list.forEach((person) => {
-    const rank = DATA.computeRank(person.helpfulness_points || 0);
-    const card = document.createElement("article");
-    card.className = "research-card";
-    const status = person.is_graduated ? "Graduated" : person.grade_level || "Student";
-    card.innerHTML = `
-      <div class="card-meta">
-        <span class="pill">Level ${rank.level} · ${rank.label}</span>
-        <span class="pill pill-neutral">${status}</span>
-      </div>
-      <h3>${person.full_name || "ARCH Researcher"}</h3>
-      <p class="card-authors">${person.strand || "USTP"}</p>
-      <p class="card-abstract">Interests: ${(person.research_interests || []).join(", ") || "General Research"}</p>
-    `;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "button button-outline button-sm";
-    btn.textContent = "View Approved Papers";
-    btn.addEventListener("click", () => {
-      $("search-input").value = person.full_name || "";
-      showView("repository");
-    });
-    card.appendChild(btn);
-    grid.appendChild(card);
-  });
-}
-
-/* faculty and mentors directory */
-
-$("faculty-search").addEventListener("input", loadFaculty);
-
-async function loadFaculty() {
-  const grid = $("faculty-grid");
-  grid.replaceChildren();
-
-  const { data } = await supabaseClient
-    .from("faculty_profiles")
-    .select("*")
-    .eq("is_approved", true)
-    .order("full_name", { ascending: true });
-
-  const term = $("faculty-search").value.trim().toLowerCase();
-  const list = (data || []).filter((f) => {
-    if (!term) return true;
-    return (
-      f.full_name.toLowerCase().includes(term) ||
-      (f.department || "").toLowerCase().includes(term) ||
-      (f.academic_specialization || "").toLowerCase().includes(term)
+  function renderRepository() {
+    $("stat-papers").textContent = String(state.papers.length);
+    const distinctTopics = new Set(state.papers.map((p) => p.category).filter(Boolean));
+    $("stat-topics").textContent = String(distinctTopics.size || state.categories.length);
+    const distinctAuthors = new Set(
+      state.papers
+        .flatMap((p) => (p.authors || "").split(";"))
+        .map((a) => a.trim())
+        .filter(Boolean)
     );
-  });
+    $("stat-researchers").textContent = String(distinctAuthors.size);
+    $("stat-categories").textContent = String(state.categories.length);
 
-  if (!list.length) {
-    grid.innerHTML = '<p class="empty-box">Faculty and mentor directory entries will appear here once verified by school administrators.</p>';
-    return;
-  }
+    const q = $("search-input").value.trim().toLowerCase();
+    const cat = $("category-filter").value;
+    const strand = $("strand-filter").value;
+    const year = getSelectedYear("year-filter", "year-custom-filter");
+    const type = $("type-filter").value;
+    const sort = $("sort-filter").value;
 
-  list.forEach((f) => {
-    const card = document.createElement("article");
-    card.className = "research-card";
-    card.innerHTML = `
-      <div class="card-meta"><span class="pill">${f.department || "Faculty"}</span></div>
-      <h3>${f.full_name}</h3>
-      <p class="card-authors">${f.academic_specialization || ""}</p>
-      <p class="card-abstract">Expertise: ${(f.areas_of_expertise || []).join(", ") || "Listed upon update"}</p>
-      ${f.guidance_info ? `<p class="card-keywords">Guidance: ${f.guidance_info}</p>` : ""}
-      ${f.consultation_info ? `<p class="card-keywords">Consultation: ${f.consultation_info}</p>` : ""}
-    `;
-    grid.appendChild(card);
-  });
-}
+    let filtered = state.papers.filter((p) => {
+      if (cat && p.category !== cat) return false;
+      if (strand && p.strand !== strand) return false;
+      if (year && String(p.academic_year || "") !== String(year)) return false;
+      if (type && p.research_type !== type) return false;
+      if (q) {
+        const hay = `${p.title} ${p.authors} ${p.abstract} ${p.keywords} ${p.category} ${p.strand} ${p.pdf_extracted_text || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 
-/* rankings and repository insights */
-
-async function loadRankings() {
-  const container = $("rankings-content");
-  container.replaceChildren();
-
-  const [{ data: papers }, { data: bookmarks }, { data: helpers }] = await Promise.all([
-    supabaseClient.from("research").select("id, title, category, view_count, citation_count").eq("status", "approved"),
-    supabaseClient.from("bookmarks").select("research_id"),
-    supabaseClient.from("profiles").select("full_name, strand, helpfulness_points").eq("registration_completed", true).order("helpfulness_points", { ascending: false }).limit(5)
-  ]);
-
-  const allPapers = papers || [];
-  const byViews = [...allPapers].sort((a, b) => (b.view_count || 0) - (a.view_count || 0)).slice(0, 5);
-
-  const bmCounts = new Map();
-  (bookmarks || []).forEach((b) => bmCounts.set(b.research_id, (bmCounts.get(b.research_id) || 0) + 1));
-  const byBookmarks = [...allPapers]
-    .map((p) => ({ ...p, bm: bmCounts.get(p.id) || 0 }))
-    .sort((a, b) => b.bm - a.bm)
-    .slice(0, 5);
-
-  const topicCounts = new Map();
-  allPapers.forEach((p) => {
-    if (p.category) topicCounts.set(p.category, (topicCounts.get(p.category) || 0) + 1);
-  });
-  const topTopics = [...topicCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-
-  const buildListCard = (heading, items, emptyText) => {
-    const card = document.createElement("div");
-    card.className = "rank-card";
-    const h3 = document.createElement("h3");
-    h3.textContent = heading;
-    card.appendChild(h3);
-    if (!items.length) {
-      const p = document.createElement("p");
-      p.className = "muted";
-      p.textContent = emptyText;
-      card.appendChild(p);
-      return card;
+    if (sort === "oldest") {
+      filtered.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    } else if (sort === "alpha") {
+      filtered.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    } else if (sort === "cited") {
+      filtered.sort((a, b) => (b.citation_count || 0) - (a.citation_count || 0));
+    } else {
+      filtered.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     }
-    const ol = document.createElement("ol");
-    ol.className = "rank-list";
-    items.forEach((text) => {
-      const li = document.createElement("li");
-      li.textContent = text;
-      ol.appendChild(li);
-    });
-    card.appendChild(ol);
-    return card;
-  };
 
-  container.append(
-    buildListCard(
-      "Most Viewed Research Papers",
-      byViews.map((p) => `${p.title} (${p.view_count || 0} views)`),
-      "No views recorded yet."
-    ),
-    buildListCard(
-      "Most Bookmarked Research Papers",
-      byBookmarks.filter((p) => p.bm > 0).map((p) => `${p.title} (${p.bm} saves)`),
-      "No bookmarks recorded yet."
-    ),
-    buildListCard(
-      "Popular Research Topics",
-      topTopics.map(([cat, cnt]) => `${cat} (${cnt} studies)`),
-      "No topics recorded yet."
-    ),
-    buildListCard(
-      "Most Helpful Contributors (Collaboration Hub)",
-      (helpers || []).map((u) => {
-        const r = DATA.computeRank(u.helpfulness_points || 0);
-        return `${u.full_name || "Researcher"} — Level ${r.level} (${r.points} helpful replies)`;
-      }),
-      "No contributor activity yet."
-    )
-  );
-}
+    $("result-count").textContent = `${filtered.length} matching ${filtered.length === 1 ? "study" : "studies"}`;
 
-/* faq and footer legal modals */
-
-function renderFaq() {
-  const list = $("faq-list");
-  if (list.children.length) return;
-  DATA.FAQ_ITEMS.forEach((item) => {
-    const det = document.createElement("details");
-    det.className = "faq-item";
-    const sum = document.createElement("summary");
-    sum.textContent = item.q;
-    const p = document.createElement("p");
-    p.textContent = item.a;
-    det.append(sum, p);
-    list.appendChild(det);
-  });
-}
-
-document.querySelectorAll("[data-legal]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const doc = DATA.LEGAL_DOCS[btn.dataset.legal];
-    if (!doc) return;
-    $("legal-title").textContent = doc.title;
-    const body = $("legal-body");
-    body.replaceChildren();
-    doc.paragraphs.forEach((txt) => {
-      const p = document.createElement("p");
-      p.textContent = txt;
-      body.appendChild(p);
-    });
-    $("legal-overlay").hidden = false;
-  });
-});
-
-$("legal-close").addEventListener("click", () => ($("legal-overlay").hidden = true));
-$("legal-overlay").addEventListener("click", (e) => {
-  if (e.target === $("legal-overlay")) $("legal-overlay").hidden = true;
-});
-
-/* settings */
-
-function populateSettingsForm() {
-  if (!currentProfile) return;
-  $("settings-name").value = currentProfile.full_name || "";
-  $("settings-strand").value = currentProfile.strand || "";
-  $("settings-grade").value = currentProfile.grade_level || "";
-  $("settings-graduated").checked = Boolean(currentProfile.is_graduated);
-  $("settings-interests").value = (currentProfile.research_interests || []).join(", ");
-  $("settings-privacy").checked = currentProfile.privacy_public !== false;
-  $("pref-approvals").checked = currentProfile.notify_approvals !== false;
-  $("pref-levelup").checked = currentProfile.notify_levelup !== false;
-  $("pref-replies").checked = currentProfile.notify_replies !== false;
-  setMessage($("settings-profile-msg"), "");
-  setMessage($("settings-notif-msg"), "");
-  setMessage($("settings-password-msg"), "");
-}
-
-$("settings-profile-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!currentUser) return;
-  setMessage($("settings-profile-msg"), "Saving profile...");
-
-  let avatarUrl = currentProfile.avatar_url || null;
-  const avatarFile = $("settings-avatar-input").files?.[0];
-  if (avatarFile) {
-    const ext = avatarFile.name.split(".").pop() || "png";
-    const path = `${currentUser.id}/avatar_${Date.now()}.${ext}`;
-    const { error: upErr } = await supabaseClient.storage.from("avatars").upload(path, avatarFile, { upsert: true });
-    if (!upErr) {
-      const { data: pub } = supabaseClient.storage.from("avatars").getPublicUrl(path);
-      avatarUrl = pub.publicUrl;
+    const resultsEl = $("research-results");
+    if (!filtered.length) {
+      resultsEl.innerHTML = `<p class="empty-state">No approved research papers match your active search or filters.</p>`;
+      $("pagination-wrap").hidden = true;
+    } else {
+      const slice = filtered.slice(0, state.visibleCount);
+      resultsEl.innerHTML = slice.map((p) => createPaperCard(p)).join("");
+      wirePaperCardActions(resultsEl);
+      $("pagination-wrap").hidden = filtered.length <= state.visibleCount;
     }
+
+    renderSearchHistory();
   }
 
-  const interests = $("settings-interests")
-    .value.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  const updates = {
-    full_name: $("settings-name").value.trim(),
-    strand: $("settings-strand").value,
-    grade_level: $("settings-grade").value.trim(),
-    is_graduated: $("settings-graduated").checked,
-    research_interests: interests,
-    privacy_public: $("settings-privacy").checked,
-    avatar_url: avatarUrl,
-    updated_at: new Date().toISOString()
-  };
-
-  const { data, error } = await supabaseClient
-    .from("profiles")
-    .update(updates)
-    .eq("id", currentUser.id)
-    .select("*")
-    .single();
-
-  if (error) return setMessage($("settings-profile-msg"), error.message, "error");
-  currentProfile = data;
-  refreshSidebarUser();
-  setMessage($("settings-profile-msg"), "Profile updated.", "success");
-});
-
-$("settings-notif-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const { data, error } = await supabaseClient
-    .from("profiles")
-    .update({
-      notify_approvals: $("pref-approvals").checked,
-      notify_levelup: $("pref-levelup").checked,
-      notify_replies: $("pref-replies").checked
-    })
-    .eq("id", currentUser.id)
-    .select("*")
-    .single();
-
-  if (error) return setMessage($("settings-notif-msg"), error.message, "error");
-  currentProfile = data;
-  setMessage($("settings-notif-msg"), "Notification preferences saved.", "success");
-});
-
-$("settings-password-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const p1 = $("settings-new-password").value;
-  const p2 = $("settings-confirm-password").value;
-  if (p1 !== p2) return setMessage($("settings-password-msg"), "Passwords do not match.", "error");
-
-  const { error } = await supabaseClient.auth.updateUser({ password: p1 });
-  if (error) return setMessage($("settings-password-msg"), error.message, "error");
-  $("settings-password-form").reset();
-  setMessage($("settings-password-msg"), "Password updated successfully.", "success");
-});
-
-/* administrator dashboard */
-
-document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("[data-admin-tab]").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    openAdminTab(btn.dataset.adminTab);
-  });
-});
-
-async function openAdminTab(tab) {
-  const isPrivileged = currentProfile?.role === "admin" || currentProfile?.role === "faculty";
-  if (!isPrivileged) return;
-  const body = $("admin-tab-body");
-  body.replaceChildren();
-  setMessage($("admin-message"), "");
-
-  if (tab === "submissions") {
-    const { data } = await supabaseClient.from("research").select("*").order("created_at", { ascending: false });
-    const wrap = document.createElement("div");
-    wrap.className = "admin-table-wrap";
-    const table = document.createElement("table");
-    table.className = "admin-table";
-    table.innerHTML = "<thead><tr><th>Title &amp; Meta</th><th>Status</th><th>Featured</th><th>Actions</th></tr></thead><tbody></tbody>";
-    const tbody = table.querySelector("tbody");
-
-    (data || []).forEach((paper) => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td><strong>${paper.title}</strong><br><small class="muted">${paper.authors || ""} · ${paper.category || ""} · ${paper.strand || ""}</small></td>
-        <td><span class="pill">${paper.status}</span></td>
-        <td>${paper.is_featured ? "Yes" : "No"}</td>
-        <td class="card-actions"></td>
-      `;
-      const cell = tr.querySelector("td:last-child");
-
-      const approveBtn = document.createElement("button");
-      approveBtn.type = "button";
-      approveBtn.className = "button button-primary button-sm";
-      approveBtn.textContent = "Approve";
-      approveBtn.addEventListener("click", async () => {
-        await supabaseClient.from("research").update({ status: "approved", admin_notes: null }).eq("id", paper.id);
-        setMessage($("admin-message"), "Research approved and published.", "success");
-        openAdminTab("submissions");
-      });
-
-      const rejectBtn = document.createElement("button");
-      rejectBtn.type = "button";
-      rejectBtn.className = "button button-outline button-sm";
-      rejectBtn.textContent = "Reject";
-      rejectBtn.addEventListener("click", async () => {
-        const note = window.prompt("Optional note for the student researcher:") || "Needs revision.";
-        await supabaseClient.from("research").update({ status: "rejected", admin_notes: note }).eq("id", paper.id);
-        setMessage($("admin-message"), "Submission marked as rejected.", "success");
-        openAdminTab("submissions");
-      });
-
-      const featBtn = document.createElement("button");
-      featBtn.type = "button";
-      featBtn.className = "button button-secondary button-sm";
-      featBtn.textContent = paper.is_featured ? "Unfeature" : "Feature";
-      featBtn.addEventListener("click", async () => {
-        await supabaseClient.from("research").update({ is_featured: !paper.is_featured }).eq("id", paper.id);
-        openAdminTab("submissions");
-      });
-
-      const archiveBtn = document.createElement("button");
-      archiveBtn.type = "button";
-      archiveBtn.className = "button button-danger button-sm";
-      archiveBtn.textContent = "Archive";
-      archiveBtn.addEventListener("click", async () => {
-        await supabaseClient.from("research").update({ status: "archived" }).eq("id", paper.id);
-        openAdminTab("submissions");
-      });
-
-      cell.append(approveBtn, rejectBtn, featBtn, archiveBtn);
-      tbody.appendChild(tr);
-    });
-    wrap.appendChild(table);
-    body.appendChild(wrap);
+  function saveSearchQuery(q) {
+    const clean = q.trim();
+    if (!clean) return;
+    state.searchHistory = [clean, ...state.searchHistory.filter((item) => item.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+    localStorage.setItem("arch_search_history", JSON.stringify(state.searchHistory));
+    renderSearchHistory();
   }
 
-  if (tab === "categories") {
-    const form = document.createElement("form");
-    form.className = "hub-composer";
-    form.innerHTML = `
-      <h3>Add or Update Category</h3>
-      <input id="adm-cat-name" type="text" placeholder="Category Name" required />
-      <input id="adm-cat-desc" type="text" placeholder="Short description" required />
-      <input id="adm-cat-subs" type="text" placeholder="Subcategories (comma-separated)" />
-      <button class="button button-primary" type="submit">Save Category</button>
-    `;
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const subs = $("adm-cat-subs").value.split(",").map((s) => s.trim()).filter(Boolean);
-      const { error } = await supabaseClient.from("categories").upsert(
-        {
-          name: $("adm-cat-name").value.trim(),
-          description: $("adm-cat-desc").value.trim(),
-          subcategories: subs
-        },
-        { onConflict: "name" }
-      );
-      if (error) return setMessage($("admin-message"), error.message, "error");
-      await loadCategories();
-      setMessage($("admin-message"), "Category saved.", "success");
-      openAdminTab("categories");
-    });
-
-    const list = document.createElement("div");
-    list.className = "category-grid";
-    categoriesCache.forEach((c) => {
-      const card = document.createElement("div");
-      card.className = "research-card";
-      card.innerHTML = `<h3>${c.name}</h3><p class="muted">${c.description || ""}</p><p class="card-keywords">Subcategories: ${(c.subcategories || []).join(", ") || "None"}</p>`;
-      list.appendChild(card);
-    });
-    body.append(form, list);
-  }
-
-  if (tab === "users") {
-    const { data: users } = await supabaseClient.from("profiles").select("*").order("created_at", { ascending: false });
-    const wrap = document.createElement("div");
-    wrap.className = "admin-table-wrap";
-    const table = document.createElement("table");
-    table.className = "admin-table";
-    table.innerHTML = "<thead><tr><th>Name</th><th>Email</th><th>Strand</th><th>Role</th><th>Change Role</th></tr></thead><tbody></tbody>";
-    const tbody = table.querySelector("tbody");
-
-    (users || []).forEach((u) => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${u.full_name || "Pending"}</td><td>${u.email || ""}</td><td>${u.strand || ""}</td><td><span class="pill">${u.role}</span></td><td></td>`;
-      const sel = document.createElement("select");
-      ["student", "faculty", "admin"].forEach((r) => {
-        const opt = document.createElement("option");
-        opt.value = r;
-        opt.textContent = r;
-        if (u.role === r) opt.selected = true;
-        sel.appendChild(opt);
-      });
-      sel.addEventListener("change", async () => {
-        const { error } = await supabaseClient.from("profiles").update({ role: sel.value }).eq("id", u.id);
-        if (error) setMessage($("admin-message"), error.message, "error");
-        else setMessage($("admin-message"), `Updated ${u.full_name || u.email} to ${sel.value}.`, "success");
-      });
-      tr.querySelector("td:last-child").appendChild(sel);
-      tbody.appendChild(tr);
-    });
-    wrap.appendChild(table);
-    body.appendChild(wrap);
-  }
-
-  if (tab === "reports") {
-    const { data: reps } = await supabaseClient.from("content_reports").select("*").order("created_at", { ascending: false });
-    if (!reps?.length) {
-      body.innerHTML = '<p class="empty-box">No reported content in the moderation queue.</p>';
+  function renderSearchHistory() {
+    const bar = $("search-history-bar");
+    const chips = $("search-history-chips");
+    if (!state.searchHistory.length) {
+      bar.hidden = true;
       return;
     }
-    const grid = document.createElement("div");
-    grid.className = "research-grid";
-    reps.forEach((r) => {
-      const card = document.createElement("div");
-      card.className = "research-card";
-      card.innerHTML = `<span class="pill">${r.status}</span><h3>${r.target_type}</h3><p>${r.reason}</p>`;
-      const hideBtn = document.createElement("button");
-      hideBtn.type = "button";
-      hideBtn.className = "button button-danger button-sm";
-      hideBtn.textContent = "Hide Content & Resolve";
-      hideBtn.addEventListener("click", async () => {
-        const tableName = r.target_type === "hub_reply" ? "hub_replies" : "hub_posts";
-        await supabaseClient.from(tableName).update({ is_hidden: true }).eq("id", r.target_id);
-        await supabaseClient.from("content_reports").update({ status: "resolved" }).eq("id", r.id);
-        openAdminTab("reports");
+    bar.hidden = false;
+    chips.innerHTML = state.searchHistory
+      .map((term) => `<button class="chip-btn" type="button" data-hist-term="${escapeHtml(term)}">${escapeHtml(term)}</button>`)
+      .join("");
+    chips.querySelectorAll("[data-hist-term]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("search-input").value = btn.dataset.histTerm;
+        renderRepository();
       });
-      card.appendChild(hideBtn);
-      grid.appendChild(card);
     });
-    body.appendChild(grid);
   }
 
-  if (tab === "analytics") {
-    const { data: papers } = await supabaseClient.from("research").select("category, strand, academic_year").eq("status", "approved");
-    const byCat = new Map();
-    categoriesCache.forEach((c) => byCat.set(c.name, 0));
-    (papers || []).forEach((p) => {
-      if (p.category) byCat.set(p.category, (byCat.get(p.category) || 0) + 1);
-    });
+  async function openPaperDetails(paperId) {
+    const paper = state.papers.find((p) => String(p.id) === String(paperId));
+    if (!paper) return;
+    state.activePaperId = paper.id;
 
-    const gaps = [...byCat.entries()].filter(([, count]) => count <= 2);
-    const card = document.createElement("div");
-    card.className = "settings-card";
-    card.innerHTML = `
-      <h3>Research Gap Exploration (Categories with 2 or fewer studies)</h3>
-      <p class="muted">${gaps.length ? gaps.map(([name, cnt]) => `${name} (${cnt})`).join(" · ") : "All categories currently have active coverage."}</p>
-      <h3>Distribution by Category</h3>
-      <p>${[...byCat.entries()].map(([name, cnt]) => `${name}: ${cnt}`).join(" | ")}</p>
+    // record recently visited
+    state.recentlyVisited = [paper.id, ...state.recentlyVisited.filter((id) => String(id) !== String(paper.id))].slice(0, 12);
+    localStorage.setItem("arch_recent_visits", JSON.stringify(state.recentlyVisited));
+
+    db.incrementView(paper.id).catch(() => {});
+    paper.view_count = (paper.view_count || 0) + 1;
+
+    setView("details");
+
+    const signedUrl = await db.getSignedDocumentUrl(paper.document_path).catch(() => null);
+    const isBookmarked = state.bookmarks.has(String(paper.id));
+
+    $("details-content").innerHTML = `
+      <div class="card-meta">
+        ${paper.category ? `<span class="pill">${escapeHtml(paper.category)}</span>` : ""}
+        ${paper.subcategory ? `<span class="pill pill-neutral">${escapeHtml(paper.subcategory)}</span>` : ""}
+        ${paper.research_type ? `<span class="pill pill-neutral">${escapeHtml(paper.research_type)}</span>` : ""}
+        ${paper.academic_year ? `<span class="pill pill-neutral">${escapeHtml(paper.academic_year)}</span>` : ""}
+      </div>
+      <h2>${escapeHtml(paper.title)}</h2>
+      <p class="card-authors"><strong>Authors:</strong> ${escapeHtml(paper.authors || "Unknown")} · <strong>Program:</strong> ${escapeHtml(paper.strand || "USTP")}</p>
+      <div class="card-actions">
+        <button class="button button-primary button-sm" type="button" id="detail-cite-btn">Cite Study</button>
+        <button class="button button-secondary button-sm" type="button" id="detail-bookmark-btn">${isBookmarked ? "Bookmarked" : "Bookmark Paper"}</button>
+        ${signedUrl ? `<a class="button button-outline button-sm" href="${escapeHtml(signedUrl)}" target="_blank" rel="noopener">Open Full PDF</a>` : ""}
+      </div>
+      <div class="details-section">
+        <h3>Abstract</h3>
+        <p>${escapeHtml(paper.abstract || "No abstract provided.")}</p>
+      </div>
+      ${paper.objectives ? `<div class="details-section"><h3>Research Objectives</h3><p>${escapeHtml(paper.objectives)}</p></div>` : ""}
+      ${paper.keywords ? `<div class="details-section"><h3>Keywords</h3><p>${escapeHtml(paper.keywords)}</p></div>` : ""}
+      ${signedUrl ? `<div class="details-section"><h3>Document Preview</h3><iframe class="pdf-viewer-frame" src="${escapeHtml(signedUrl)}" title="Research PDF Preview"></iframe></div>` : ""}
     `;
-    body.appendChild(card);
+
+    $("detail-cite-btn").addEventListener("click", () => openCitationModal(paper.id));
+    $("detail-bookmark-btn").addEventListener("click", async (e) => {
+      const curr = state.bookmarks.has(String(paper.id));
+      const next = await db.toggleBookmark(state.profile.id, Number(paper.id), curr);
+      if (next) state.bookmarks.add(String(paper.id));
+      else state.bookmarks.delete(String(paper.id));
+      e.target.textContent = next ? "Bookmarked" : "Bookmark Paper";
+    });
+
+    const related = state.papers
+      .filter((p) => String(p.id) !== String(paper.id) && (p.category === paper.category || p.strand === paper.strand))
+      .slice(0, 4);
+    const relGrid = $("related-research-grid");
+    relGrid.innerHTML = related.length
+      ? related.map((p) => createPaperCard(p)).join("")
+      : `<p class="empty-box">No related studies found yet.</p>`;
+    wirePaperCardActions(relGrid);
   }
-}
 
-/* initialization */
+  async function openCitationModal(paperId) {
+    const paper = state.papers.find((p) => String(p.id) === String(paperId));
+    if (!paper) return;
 
-async function initializeARCH() {
-  initStaticDropdowns();
-  updateAuthMode("signin");
+    const authors = paper.authors || "Author";
+    const year = paper.academic_year || "n.d.";
+    const title = paper.title || "Untitled Study";
+    const url = window.location.origin + window.location.pathname;
 
-  const url = window.ARCH_SUPABASE_URL;
-  const key = window.ARCH_SUPABASE_PUBLISHABLE_KEY;
+    $("cite-apa").textContent = `${authors} (${year}). ${title}. ARCH Academic Repository, USTP. ${url}`;
+    $("cite-mla").textContent = `${authors}. "${title}." ARCH Academic Repository, USTP, ${year}.`;
+    $("cite-chicago").textContent = `${authors}. ${year}. "${title}." ARCH Academic Repository, University of Science and Technology of Southern Philippines.`;
+    $("cite-feedback").textContent = "";
+    $("cite-overlay").hidden = false;
 
-  if (!window.supabase || !url || !key || url.includes("PASTE_") || key.includes("PASTE_")) {
-    showSignedOut("ARCH is missing Supabase credentials in js/supabase-config.js.");
-    return;
+    const newCount = await db.incrementCitation(Number(paper.id)).catch(() => null);
+    if (newCount !== null) paper.citation_count = newCount;
   }
 
-  supabaseClient = window.supabase.createClient(url, key, {
-    auth: { storage: authStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-  });
+  async function renderYourResearch() {
+    const p = state.profile;
+    const { pts, level } = getRankInfo(p.helpfulness_points);
+    const initials = (p.full_name || p.email || "A").charAt(0).toUpperCase();
 
-  const { data, error } = await supabaseClient.auth.getSession();
-  if (error) {
-    showSignedOut(`Could not check your session: ${error.message}`);
-    return;
+    $("workspace-profile-card").innerHTML = `
+      <div class="profile-banner-left">
+        <div class="profile-lg-avatar">${p.avatar_url ? `<img src="${escapeHtml(p.avatar_url)}" alt="" />` : escapeHtml(initials)}</div>
+        <div>
+          <h3>${escapeHtml(p.full_name || "ARCH Researcher")}</h3>
+          <p class="muted">${escapeHtml(p.strand || "Course not set")} · ${escapeHtml(p.is_graduated ? "Graduated / Alumni" : (p.grade_level || "Year level not set"))}</p>
+          <p class="muted">Collaboration Rank: <strong>Level ${level}</strong> (${pts} Helpfulness Points)</p>
+        </div>
+      </div>
+      <button class="button button-outline button-sm" type="button" data-view="settings">Edit Profile</button>
+    `;
+
+    // Submissions tab
+    const submissions = await db.listUserSubmissions(p.id);
+    const subEl = $("yr-submissions");
+    subEl.innerHTML = submissions.length
+      ? `<div class="research-grid">${submissions.map((s) => createPaperCard(s, { showStatus: true })).join("")}</div>`
+      : `<p class="empty-box">You have not submitted any research papers yet. Click "+ Submit Research Paper" above to archive your study.</p>`;
+    wirePaperCardActions(subEl);
+
+    // Bookmarks tab
+    const bookmarkedPapers = state.papers.filter((paper) => state.bookmarks.has(String(paper.id)));
+    const bmEl = $("yr-bookmarks");
+    bmEl.innerHTML = bookmarkedPapers.length
+      ? `<div class="research-grid">${bookmarkedPapers.map((b) => createPaperCard(b)).join("")}</div>`
+      : `<p class="empty-box">No bookmarked papers yet.</p>`;
+    wirePaperCardActions(bmEl);
+
+    // Favorite topics tab
+    const favTopics = p.favorite_topics || [];
+    const topEl = $("yr-topics");
+    topEl.innerHTML = favTopics.length
+      ? `<div class="topic-grid">${favTopics.map((t) => `<div class="topic-card"><strong>${escapeHtml(t)}</strong><span>Saved Research Topic</span></div>`).join("")}</div>`
+      : `<p class="empty-box">Star any topic on a research card to save it here.</p>`;
+
+    // Recently visited tab
+    const visitedPapers = state.recentlyVisited
+      .map((id) => state.papers.find((paper) => String(paper.id) === String(id)))
+      .filter(Boolean);
+    const visEl = $("yr-history");
+    visEl.innerHTML = visitedPapers.length
+      ? `<div class="research-grid">${visitedPapers.map((v) => createPaperCard(v)).join("")}</div>`
+      : `<p class="empty-box">Papers you view will appear here for quick access.</p>`;
+    wirePaperCardActions(visEl);
   }
-  await routeSession(data.session);
 
-  supabaseClient.auth.onAuthStateChange((event, session) => {
-    setTimeout(() => {
-      if (event === "INITIAL_SESSION") return;
-      if (event === "SIGNED_OUT" || !session?.user) {
-        routeTicket += 1;
-        showSignedOut();
-      } else if (event === "SIGNED_IN" && session.user.id !== routedUserId) {
-        routeSession(session);
+  async function renderCollaborationHub() {
+    const completion = getProfileCompletionStatus(state.profile);
+    const profileGate = $("hub-profile-gate");
+    const rulesGate = $("hub-rules-gate");
+    const workspace = $("hub-workspace");
+
+    // Requirement 6: Must complete all account details before using Collaboration Hub
+    if (!completion.isComplete) {
+      profileGate.hidden = false;
+      rulesGate.hidden = true;
+      workspace.hidden = true;
+
+      $("hub-profile-checklist").innerHTML = completion.items
+        .map(
+          (item) => `
+          <li class="${item.done ? "done" : "missing"}">
+            <span>${item.done ? "✓" : "✕"} ${escapeHtml(item.label)}</span>
+            <small>${escapeHtml(item.value)}</small>
+          </li>`
+        )
+        .join("");
+      return;
+    }
+
+    profileGate.hidden = true;
+
+    if (!state.profile.hub_rules_accepted) {
+      rulesGate.hidden = false;
+      workspace.hidden = true;
+      return;
+    }
+
+    rulesGate.hidden = true;
+    workspace.hidden = false;
+
+    state.hubPosts = await db.listHubPosts();
+    renderHubFeed();
+  }
+
+  function renderHubFeed() {
+    const catFilter = $("hub-filter-category").value;
+    const query = $("hub-search-input").value.trim().toLowerCase();
+
+    const filtered = state.hubPosts.filter((post) => {
+      if (post.is_hidden) return false;
+      if (catFilter && post.category !== catFilter) return false;
+      if (query) {
+        const hay = `${post.title} ${post.body} ${post.author?.full_name || ""}`.toLowerCase();
+        if (!hay.includes(query)) return false;
       }
-    }, 0);
-  });
-}
+      return true;
+    });
 
-initializeARCH();
+    const feed = $("hub-feed");
+    if (!filtered.length) {
+      feed.innerHTML = `<p class="empty-box">No discussions found. Start the first academic thread above!</p>`;
+      return;
+    }
+
+    feed.innerHTML = filtered
+      .map((post) => {
+        const authorRank = getRankInfo(post.author?.helpfulness_points);
+        const replies = (post.replies || []).filter((r) => !r.is_hidden);
+        return `
+          <article class="hub-thread">
+            <div class="hub-thread-head">
+              <div class="card-meta">
+                <span class="pill">${escapeHtml(post.category || "General")}</span>
+                <span class="pill pill-neutral">Level ${authorRank.level}</span>
+              </div>
+              <button class="text-link" type="button" data-report-type="post" data-report-id="${escapeHtml(post.id)}">Report</button>
+            </div>
+            <h3>${escapeHtml(post.title)}</h3>
+            <p class="card-authors">Asked by <strong>${escapeHtml(post.author?.full_name || "Researcher")}</strong> (${escapeHtml(post.author?.strand || "USTP")}) · ${new Date(post.created_at).toLocaleDateString()}</p>
+            <p class="card-abstract">${escapeHtml(post.body)}</p>
+            ${post.resource_url ? `<p><a class="text-link" href="${escapeHtml(post.resource_url)}" target="_blank" rel="noopener">Attached Resource Link &rarr;</a></p>` : ""}
+
+            <div class="hub-replies">
+              <strong>${replies.length} ${replies.length === 1 ? "Reply" : "Replies"}</strong>
+              ${replies
+                .map((r) => {
+                  const rRank = getRankInfo(r.author?.helpfulness_points);
+                  return `
+                    <div class="hub-reply-item">
+                      <div class="hub-thread-head">
+                        <small><strong>${escapeHtml(r.author?.full_name || "Researcher")}</strong> · Level ${rRank.level}</small>
+                        <button class="text-link" type="button" data-report-type="reply" data-report-id="${escapeHtml(r.id)}">Report</button>
+                      </div>
+                      <span>${escapeHtml(r.body)}</span>
+                    </div>`;
+                })
+                .join("")}
+              <form class="hub-reply-form" data-reply-post="${escapeHtml(post.id)}">
+                <input type="text" placeholder="Write a helpful reply to earn +1 Helpfulness Point..." required />
+                <button class="button button-secondary button-sm" type="submit">Reply</button>
+              </form>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+
+    feed.querySelectorAll("[data-reply-post]").forEach((form) => {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!getProfileCompletionStatus(state.profile).isComplete) {
+          renderCollaborationHub();
+          return;
+        }
+        const input = form.querySelector("input");
+        const body = input.value.trim();
+        if (!body) return;
+        await db.createHubReply({
+          post_id: form.dataset.replyPost,
+          author_id: state.profile.id,
+          body
+        });
+        input.value = "";
+        state.profile = await db.getProfile(state.profile.id);
+        updateSidebarAccount();
+        await refreshNotifications();
+        await renderCollaborationHub();
+      });
+    });
+
+    feed.querySelectorAll("[data-report-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const reason = window.prompt("Please state the reason for reporting this content:");
+        if (!reason || !reason.trim()) return;
+        await db.reportContent({
+          reporter_id: state.profile.id,
+          target_type: btn.dataset.reportType,
+          target_id: btn.dataset.reportId,
+          reason: reason.trim()
+        });
+        alert("Thank you. Your report has been sent to ARCH moderators.");
+      });
+    });
+  }
+
+  async function renderResearchers() {
+    if (!state.researchers.length) {
+      state.researchers = await db.listPublicResearchers();
+    }
+    const q = $("researcher-search").value.trim().toLowerCase();
+    const strand = $("researcher-strand-filter").value;
+
+    const list = state.researchers.filter((r) => {
+      if (strand && r.strand !== strand) return false;
+      if (q) {
+        const hay = `${r.full_name} ${r.strand} ${(r.research_interests || []).join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const grid = $("researchers-grid");
+    if (!list.length) {
+      grid.innerHTML = `<p class="empty-box">No public researcher profiles match your filter.</p>`;
+      return;
+    }
+
+    grid.innerHTML = list
+      .map((r) => {
+        const { pts, level } = getRankInfo(r.helpfulness_points);
+        return `
+          <article class="research-card">
+            <div class="card-meta">
+              <span class="pill">Level ${level} · ${pts} pts</span>
+              ${r.is_graduated ? `<span class="pill pill-success">Alumni</span>` : ""}
+            </div>
+            <h3>${escapeHtml(r.full_name || "ARCH Researcher")}</h3>
+            <p class="card-authors">${escapeHtml(r.strand || "USTP")} · ${escapeHtml(r.is_graduated ? "Graduated" : (r.grade_level || "Student"))}</p>
+            <p class="card-abstract"><strong>Research Interests:</strong> ${escapeHtml((r.research_interests || []).join(", ") || "Not specified")}</p>
+          </article>`;
+      })
+      .join("");
+  }
+
+  async function renderFaculty() {
+    if (!state.faculty.length) {
+      state.faculty = await db.listFaculty();
+    }
+    const q = $("faculty-search").value.trim().toLowerCase();
+    const approved = state.faculty.filter((f) => f.is_approved);
+    const list = approved.filter((f) => {
+      if (!q) return true;
+      const hay = `${f.full_name} ${f.department} ${f.academic_specialization} ${(f.areas_of_expertise || []).join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    const grid = $("faculty-grid");
+    if (!list.length) {
+      grid.innerHTML = `<p class="empty-box">No verified faculty mentors listed yet.</p>`;
+      return;
+    }
+
+    grid.innerHTML = list
+      .map(
+        (f) => `
+        <article class="research-card">
+          <div class="card-meta">
+            <span class="pill">Faculty Mentor</span>
+            ${f.department ? `<span class="pill pill-neutral">${escapeHtml(f.department)}</span>` : ""}
+          </div>
+          <h3>${escapeHtml(f.full_name)}</h3>
+          <p class="card-authors">${escapeHtml(f.academic_specialization || "")}</p>
+          ${f.areas_of_expertise?.length ? `<p class="card-abstract"><strong>Expertise:</strong> ${escapeHtml(f.areas_of_expertise.join(", "))}</p>` : ""}
+          ${f.guidance_info ? `<p class="card-abstract"><strong>Guidance Areas:</strong> ${escapeHtml(f.guidance_info)}</p>` : ""}
+          ${f.consultation_info ? `<p class="card-keywords"><strong>Consultation:</strong> ${escapeHtml(f.consultation_info)}</p>` : ""}
+        </article>`
+      )
+      .join("");
+  }
+
+  async function renderRankings() {
+    const mostViewed = [...state.papers].sort((a, b) => (b.view_count || 0) - (a.view_count || 0)).slice(0, 5);
+    const mostCited = [...state.papers].sort((a, b) => (b.citation_count || 0) - (a.citation_count || 0)).slice(0, 5);
+    const researchers = state.researchers.length ? state.researchers : await db.listPublicResearchers();
+    state.researchers = researchers;
+    const topHelpers = [...researchers].sort((a, b) => (b.helpfulness_points || 0) - (a.helpfulness_points || 0)).slice(0, 5);
+
+    const underexplored = state.categories
+      .map((c) => ({
+        name: c.name,
+        count: state.papers.filter((p) => p.category === c.name).length
+      }))
+      .sort((a, b) => a.count - b.count)
+      .slice(0, 5);
+
+    $("rankings-content").innerHTML = `
+      <div class="rank-card">
+        <h3>Most Viewed Research Studies</h3>
+        <ol class="rank-list">
+          ${mostViewed.length ? mostViewed.map((p) => `<li><strong>${escapeHtml(p.title)}</strong> (${p.view_count || 0} views)</li>`).join("") : "<li>No approved studies yet.</li>"}
+        </ol>
+      </div>
+      <div class="rank-card">
+        <h3>Most Cited Research Studies</h3>
+        <ol class="rank-list">
+          ${mostCited.length ? mostCited.map((p) => `<li><strong>${escapeHtml(p.title)}</strong> (${p.citation_count || 0} citations)</li>`).join("") : "<li>No citations recorded yet.</li>"}
+        </ol>
+      </div>
+      <div class="rank-card">
+        <h3>Top Collaboration Hub Contributors</h3>
+        <ol class="rank-list">
+          ${topHelpers.length ? topHelpers.map((r) => `<li><strong>${escapeHtml(r.full_name || "Researcher")}</strong> — Level ${getRankInfo(r.helpfulness_points).level} (${r.helpfulness_points || 0} pts)</li>`).join("") : "<li>No contributors yet.</li>"}
+        </ol>
+      </div>
+      <div class="rank-card">
+        <h3>Research Gap Opportunities (Lowest Submission Counts)</h3>
+        <ol class="rank-list">
+          ${underexplored.map((c) => `<li><strong>${escapeHtml(c.name)}</strong> — ${c.count} ${c.count === 1 ? "study" : "studies"}</li>`).join("")}
+        </ol>
+      </div>
+    `;
+  }
+
+  function renderFaq() {
+    $("faq-list").innerHTML = FAQ_ITEMS.map(
+      (item) => `
+      <details class="faq-item">
+        <summary>${escapeHtml(item.q)}</summary>
+        <p>${escapeHtml(item.a)}</p>
+      </details>`
+    ).join("");
+  }
+
+  function fillSettingsForm() {
+    const p = state.profile;
+    if (!p) return;
+    $("settings-name").value = p.full_name || "";
+    $("settings-strand").value = p.strand || "";
+    $("settings-grade").value = p.grade_level || "";
+    $("settings-graduated").checked = Boolean(p.is_graduated);
+    $("settings-interests").value = (p.research_interests || []).join(", ");
+    $("settings-privacy").checked = p.privacy_public !== false;
+
+    $("pref-approvals").checked = p.notify_approvals !== false;
+    $("pref-levelup").checked = p.notify_levelup !== false;
+    $("pref-replies").checked = p.notify_replies !== false;
+  }
+
+  async function renderAdminDashboard() {
+    const body = $("admin-tab-body");
+    const msg = $("admin-message");
+    showMessage(msg, "");
+
+    if (state.adminTab === "submissions") {
+      const allPapers = await db.listAllResearchAdmin();
+      body.innerHTML = `
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Title &amp; Authors</th>
+                <th>Category / Year</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${allPapers
+                .map(
+                  (p) => `
+                  <tr>
+                    <td>
+                      <strong>${escapeHtml(p.title)}</strong><br/>
+                      <small class="muted">${escapeHtml(p.authors || "")} · ${escapeHtml(p.strand || "")}</small>
+                    </td>
+                    <td>${escapeHtml(p.category || "")} (${escapeHtml(p.academic_year || "")})</td>
+                    <td><span class="pill ${p.status === "approved" ? "pill-success" : p.status === "rejected" ? "pill-danger" : "pill-neutral"}">${escapeHtml(p.status)}</span></td>
+                    <td>
+                      <div class="card-actions">
+                        <button class="button button-primary button-sm" type="button" data-admin-approve="${escapeHtml(p.id)}">Approve</button>
+                        <button class="button button-secondary button-sm" type="button" data-admin-feature="${escapeHtml(p.id)}" data-featured="${p.is_featured ? "1" : "0"}">${p.is_featured ? "Unfeature" : "Feature"}</button>
+                        <button class="button button-danger button-sm" type="button" data-admin-reject="${escapeHtml(p.id)}">Reject</button>
+                      </div>
+                    </td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`;
+
+      body.querySelectorAll("[data-admin-approve]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await db.updateResearch(Number(btn.dataset.adminApprove), { status: "approved" });
+          state.papers = await db.listApprovedResearch();
+          showMessage(msg, "Research paper approved and published.", "success");
+          renderAdminDashboard();
+        });
+      });
+
+      body.querySelectorAll("[data-admin-feature]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const next = btn.dataset.featured !== "1";
+          await db.updateResearch(Number(btn.dataset.adminFeature), { is_featured: next });
+          state.papers = await db.listApprovedResearch();
+          showMessage(msg, next ? "Paper highlighted as Featured." : "Removed from Featured.", "success");
+          renderAdminDashboard();
+        });
+      });
+
+      body.querySelectorAll("[data-admin-reject]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const notes = window.prompt("Enter revision or rejection notes for the student author:");
+          if (notes === null) return;
+          await db.updateResearch(Number(btn.dataset.adminReject), { status: "rejected", admin_notes: notes.trim() });
+          state.papers = await db.listApprovedResearch();
+          showMessage(msg, "Submission marked as rejected with notes.", "success");
+          renderAdminDashboard();
+        });
+      });
+    } else if (state.adminTab === "categories") {
+      body.innerHTML = `
+        <form id="admin-add-category" class="hub-composer">
+          <h3>Add or Update Research Category</h3>
+          <div class="two-col">
+            <input id="cat-new-name" type="text" placeholder="Category Name" required />
+            <input id="cat-new-subs" type="text" placeholder="Subcategories (comma-separated)" required />
+          </div>
+          <input id="cat-new-desc" type="text" placeholder="Short description" required />
+          <button class="button button-primary button-sm" type="submit">Save Category</button>
+        </form>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Category</th><th>Subcategories</th><th>Description</th></tr></thead>
+            <tbody>
+              ${state.categories
+                .map(
+                  (c) => `
+                  <tr>
+                    <td><strong>${escapeHtml(c.name)}</strong></td>
+                    <td>${escapeHtml((c.subcategories || []).join(", "))}</td>
+                    <td>${escapeHtml(c.description || "")}</td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`;
+
+      $("admin-add-category").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const name = $("cat-new-name").value.trim();
+        const subs = $("cat-new-subs").value.split(",").map((s) => s.trim()).filter(Boolean);
+        const description = $("cat-new-desc").value.trim();
+        await db.saveCategory({ name, subcategories: subs, description });
+        state.categories = await db.listCategories();
+        populateCategorySelects();
+        showMessage(msg, "Category saved.", "success");
+        renderAdminDashboard();
+      });
+    } else if (state.adminTab === "users") {
+      const profiles = await db.listAllProfiles();
+      body.innerHTML = `
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Name &amp; Email</th><th>Course / Strand</th><th>Role</th><th>Change Role</th></tr></thead>
+            <tbody>
+              ${profiles
+                .map(
+                  (u) => `
+                  <tr>
+                    <td><strong>${escapeHtml(u.full_name || "Unnamed")}</strong><br/><small class="muted">${escapeHtml(u.email || "")}</small></td>
+                    <td>${escapeHtml(u.strand || "Not set")}</td>
+                    <td><span class="pill">${escapeHtml(u.role)}</span></td>
+                    <td>
+                      <select data-role-user="${escapeHtml(u.id)}">
+                        <option value="student" ${u.role === "student" ? "selected" : ""}>student</option>
+                        <option value="faculty" ${u.role === "faculty" ? "selected" : ""}>faculty</option>
+                        <option value="admin" ${u.role === "admin" ? "selected" : ""}>admin</option>
+                      </select>
+                    </td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>
+        </div>`;
+
+      body.querySelectorAll("[data-role-user]").forEach((sel) => {
+        sel.addEventListener("change", async () => {
+          await db.updateProfile(sel.dataset.roleUser, { role: sel.value });
+          showMessage(msg, "User role updated.", "success");
+        });
+      });
+    } else if (state.adminTab === "reports") {
+      const reports = await db.listOpenReports();
+      body.innerHTML = reports.length
+        ? `<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Type</th><th>Reason</th><th>Date</th><th>Action</th></tr></thead><tbody>${reports
+            .map(
+              (r) => `
+              <tr>
+                <td>${escapeHtml(r.target_type)}</td>
+                <td>${escapeHtml(r.reason)}</td>
+                <td>${new Date(r.created_at).toLocaleDateString()}</td>
+                <td>
+                  <button class="button button-secondary button-sm" type="button" data-resolve-report="${escapeHtml(r.id)}">Dismiss / Resolve</button>
+                </td>
+              </tr>`
+            )
+            .join("")}</tbody></table></div>`
+        : `<p class="empty-box">No open content reports.</p>`;
+
+      body.querySelectorAll("[data-resolve-report]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await db.resolveReport(btn.dataset.resolveReport, "resolved");
+          showMessage(msg, "Report marked resolved.", "success");
+          renderAdminDashboard();
+        });
+      });
+    } else if (state.adminTab === "analytics") {
+      await renderRankings();
+      body.innerHTML = $("rankings-content").outerHTML;
+    }
+  }
+
+  function wireEvents() {
+    // Sidebar toggle
+    $("menu-toggle").addEventListener("click", () => {
+      const nav = $("side-nav");
+      const isCollapsed = nav.classList.toggle("collapsed");
+      $("menu-toggle").setAttribute("aria-expanded", String(!isCollapsed));
+      if (window.innerWidth <= 900) {
+        $("nav-backdrop").hidden = isCollapsed;
+      }
+    });
+
+    $("nav-backdrop").addEventListener("click", () => {
+      $("side-nav").classList.add("collapsed");
+      $("nav-backdrop").hidden = true;
+      $("menu-toggle").setAttribute("aria-expanded", "false");
+    });
+
+    // View links
+    document.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        $("account-menu").hidden = true;
+        setView(btn.dataset.view);
+      });
+    });
+
+    // Account menu dropdown
+    $("account-button").addEventListener("click", () => {
+      const menu = $("account-menu");
+      const next = menu.hidden;
+      menu.hidden = !next;
+      $("account-button").setAttribute("aria-expanded", String(next));
+    });
+
+    // Notifications popover
+    $("notif-button").addEventListener("click", () => {
+      const pop = $("notif-popover");
+      const next = pop.hidden;
+      pop.hidden = !next;
+      $("notif-button").setAttribute("aria-expanded", String(next));
+    });
+
+    $("notif-mark-all").addEventListener("click", async () => {
+      if (!state.profile) return;
+      await db.markAllNotificationsRead(state.profile.id);
+      await refreshNotifications();
+    });
+
+    // Auth switching
+    $("switch-auth-mode").addEventListener("click", () => {
+      state.authMode = state.authMode === "signin" ? "signup" : "signin";
+      const isSignIn = state.authMode === "signin";
+      $("auth-title").textContent = isSignIn ? "Welcome Back!" : "Create Your ARCH Account";
+      $("auth-eyebrow").textContent = isSignIn
+        ? "Please enter your details to sign in"
+        : "Register with your academic email address";
+      $("sign-in-button").textContent = isSignIn ? "Sign In" : "Create Account";
+      $("auth-switch-copy").innerHTML = isSignIn
+        ? `New to ARCH? <button id="switch-auth-mode-inner" class="text-link" type="button">Create an account</button>`
+        : `Already have an account? <button id="switch-auth-mode-inner" class="text-link" type="button">Sign in</button>`;
+      $("switch-auth-mode-inner").addEventListener("click", () => $("switch-auth-mode").click());
+    });
+
+    $("auth-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = $("email").value.trim();
+      const password = $("password").value;
+      const msg = $("auth-message");
+      showMessage(msg, "Please wait...");
+
+      try {
+        if (state.authMode === "signin") {
+          const data = await db.signInWithEmail(email, password);
+          await bootstrapApp(data.session);
+        } else {
+          const data = await db.signUpWithEmail(email, password);
+          if (data.session) {
+            await bootstrapApp(data.session);
+          } else {
+            showMessage(msg, "Account created! Please check your email to confirm your address, then sign in.", "success");
+          }
+        }
+      } catch (err) {
+        showMessage(msg, err.message || "Authentication failed.", "error");
+      }
+    });
+
+    $("google-sign-in-button").addEventListener("click", async () => {
+      try {
+        await db.signInWithGoogle();
+      } catch (err) {
+        showMessage($("auth-message"), err.message || "Google sign-in failed.", "error");
+      }
+    });
+
+    $("forgot-password").addEventListener("click", async () => {
+      const email = $("email").value.trim();
+      const msg = $("auth-message");
+      if (!email) {
+        showMessage(msg, "Enter your email address above first, then click Forgot Password.", "error");
+        return;
+      }
+      try {
+        await db.resetPassword(email);
+        showMessage(msg, "Password reset instructions sent to your email.", "success");
+      } catch (err) {
+        showMessage(msg, err.message || "Unable to send reset email.", "error");
+      }
+    });
+
+    // Complete registration form
+    $("complete-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("complete-message");
+      const fullName = $("complete-name").value.trim();
+      const strand = $("complete-strand").value;
+      const gradeLevel = $("complete-grade").value.trim();
+      const pw = $("complete-password").value;
+      const pwConfirm = $("complete-password-confirm").value;
+
+      if (pw && pw !== pwConfirm) {
+        showMessage(msg, "Passwords do not match.", "error");
+        return;
+      }
+
+      try {
+        showMessage(msg, "Saving your profile...");
+        if (pw) {
+          await db.updatePassword(pw);
+        }
+        await db.upsertProfile({
+          id: state.session.user.id,
+          email: state.session.user.email,
+          full_name: fullName,
+          strand,
+          grade_level: gradeLevel,
+          registration_completed: true
+        });
+        await bootstrapApp(state.session);
+      } catch (err) {
+        showMessage(msg, err.message || "Could not complete registration.", "error");
+      }
+    });
+
+    $("complete-cancel").addEventListener("click", async () => {
+      await db.signOut();
+      window.location.reload();
+    });
+
+    // Homepage Search + 4 Filters -> Repository
+    bindYearCombo("home-year-select", "home-year-custom");
+    bindYearCombo("year-filter", "year-custom-filter", renderRepository);
+
+    $("home-search-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = $("home-search-input").value.trim();
+      const year = getSelectedYear("home-year-select", "home-year-custom");
+      const course = $("home-course-select").value;
+      const type = $("home-type-select").value;
+      const category = $("home-category-select").value;
+
+      $("search-input").value = q;
+      $("strand-filter").value = course;
+      $("type-filter").value = type;
+      $("category-filter").value = category;
+
+      if ($("home-year-select").value === "custom") {
+        $("year-filter").value = "custom";
+        $("year-custom-filter").hidden = false;
+        $("year-custom-filter").value = year;
+      } else {
+        $("year-filter").value = year;
+        $("year-custom-filter").hidden = true;
+        $("year-custom-filter").value = "";
+      }
+
+      if (q) saveSearchQuery(q);
+      setView("repository");
+    });
+
+    // Repository search & filters
+    $("search-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveSearchQuery($("search-input").value);
+      $("search-suggestions").hidden = true;
+      renderRepository();
+    });
+
+    $("search-input").addEventListener("input", () => {
+      const q = $("search-input").value.trim().toLowerCase();
+      const box = $("search-suggestions");
+      if (q.length < 2) {
+        box.hidden = true;
+      } else {
+        const matches = state.papers
+          .filter((p) => (p.title || "").toLowerCase().includes(q))
+          .slice(0, 5);
+        if (!matches.length) {
+          box.hidden = true;
+        } else {
+          box.hidden = false;
+          box.innerHTML = matches
+            .map((m) => `<button class="suggestion-item" type="button" data-sug-title="${escapeHtml(m.title)}">${escapeHtml(m.title)}</button>`)
+            .join("");
+          box.querySelectorAll("[data-sug-title]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              $("search-input").value = btn.dataset.sugTitle;
+              box.hidden = true;
+              renderRepository();
+            });
+          });
+        }
+      }
+      renderRepository();
+    });
+
+    ["category-filter", "strand-filter", "type-filter", "sort-filter"].forEach((id) => {
+      $(id).addEventListener("change", renderRepository);
+    });
+
+    $("clear-filters").addEventListener("click", () => {
+      $("search-input").value = "";
+      $("category-filter").value = "";
+      $("strand-filter").value = "";
+      $("year-filter").value = "";
+      $("year-custom-filter").hidden = true;
+      $("year-custom-filter").value = "";
+      $("type-filter").value = "";
+      $("sort-filter").value = "newest";
+      state.visibleCount = 10;
+      renderRepository();
+    });
+
+    $("clear-history").addEventListener("click", () => {
+      state.searchHistory = [];
+      localStorage.removeItem("arch_search_history");
+      renderSearchHistory();
+    });
+
+    $("load-more-btn").addEventListener("click", () => {
+      state.visibleCount += 10;
+      renderRepository();
+    });
+
+    $("details-back").addEventListener("click", () => setView("repository"));
+
+    // Your Research tabs
+    document.querySelectorAll("[data-yr-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-yr-tab]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.yrTab;
+        ["submissions", "bookmarks", "topics", "history"].forEach((t) => {
+          $(`yr-${t}`).hidden = t !== target;
+        });
+      });
+    });
+
+    // Submit Research Modal
+    $("open-submit-modal").addEventListener("click", () => {
+      $("submit-modal-overlay").hidden = false;
+    });
+    $("close-submit-modal").addEventListener("click", () => ($("submit-modal-overlay").hidden = true));
+    $("cancel-submit-btn").addEventListener("click", () => ($("submit-modal-overlay").hidden = true));
+
+    $("sub-category").addEventListener("change", () => {
+      const selected = state.categories.find((c) => c.name === $("sub-category").value);
+      const subs = selected?.subcategories || [];
+      $("sub-subcategory").innerHTML = `<option value="">Select Subcategory</option>` + subs.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+    });
+
+    $("submit-research-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("submit-research-msg");
+      const file = $("sub-file").files[0];
+      if (!file) {
+        showMessage(msg, "Please attach your PDF document.", "error");
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        showMessage(msg, "PDF file must be 20 MB or smaller.", "error");
+        return;
+      }
+
+      try {
+        $("confirm-submit-btn").disabled = true;
+        showMessage(msg, "Uploading PDF and submitting manuscript...");
+        await db.submitResearch(
+          {
+            title: $("sub-title").value.trim(),
+            authors: $("sub-authors").value.trim(),
+            category: $("sub-category").value,
+            subcategory: $("sub-subcategory").value || null,
+            strand: $("sub-strand").value,
+            academic_year: $("sub-year").value.trim(),
+            research_type: $("sub-type").value,
+            abstract: $("sub-abstract").value.trim(),
+            objectives: $("sub-objectives").value.trim(),
+            keywords: $("sub-keywords").value.trim(),
+            authorized_to_publish: $("sub-authorize").checked,
+            submitted_by: state.profile.id
+          },
+          file
+        );
+        $("submit-research-form").reset();
+        $("submit-modal-overlay").hidden = true;
+        await renderYourResearch();
+      } catch (err) {
+        showMessage(msg, err.message || "Submission failed.", "error");
+      } finally {
+        $("confirm-submit-btn").disabled = false;
+      }
+    });
+
+    // Collaboration Hub profile gate, rules gate & composer
+    $("go-complete-profile").addEventListener("click", () => {
+      setView("settings");
+      $("settings-name").focus();
+    });
+
+    $("accept-hub-rules").addEventListener("click", async () => {
+      if (!getProfileCompletionStatus(state.profile).isComplete) {
+        renderCollaborationHub();
+        return;
+      }
+      state.profile = await db.updateProfile(state.profile.id, { hub_rules_accepted: true });
+      await renderCollaborationHub();
+    });
+
+    $("hub-post-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!getProfileCompletionStatus(state.profile).isComplete) {
+        renderCollaborationHub();
+        return;
+      }
+      const msg = $("hub-message");
+      try {
+        await db.createHubPost({
+          author_id: state.profile.id,
+          title: $("hub-post-title").value.trim(),
+          category: $("hub-post-category").value,
+          resource_url: $("hub-post-resource").value.trim() || null,
+          body: $("hub-post-body").value.trim()
+        });
+        $("hub-post-form").reset();
+        showMessage(msg, "Question posted to the Collaboration Hub.", "success");
+        await renderCollaborationHub();
+      } catch (err) {
+        showMessage(msg, err.message || "Unable to post question.", "error");
+      }
+    });
+
+    $("hub-filter-category").addEventListener("change", renderHubFeed);
+    $("hub-search-input").addEventListener("input", renderHubFeed);
+
+    // Researchers & Faculty search
+    $("researcher-search").addEventListener("input", renderResearchers);
+    $("researcher-strand-filter").addEventListener("change", renderResearchers);
+    $("faculty-search").addEventListener("input", renderFaculty);
+
+    // Settings forms
+    $("settings-profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("settings-profile-msg");
+      try {
+        showMessage(msg, "Saving profile...");
+        let avatarUrl = state.profile.avatar_url;
+        const avatarFile = $("settings-avatar-input").files[0];
+        if (avatarFile) {
+          avatarUrl = await db.uploadAvatar(state.profile.id, avatarFile);
+        }
+
+        const interests = $("settings-interests")
+          .value.split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        state.profile = await db.updateProfile(state.profile.id, {
+          full_name: $("settings-name").value.trim(),
+          strand: $("settings-strand").value,
+          grade_level: $("settings-grade").value.trim(),
+          is_graduated: $("settings-graduated").checked,
+          research_interests: interests,
+          privacy_public: $("settings-privacy").checked,
+          avatar_url: avatarUrl
+        });
+
+        updateSidebarAccount();
+        state.researchers = [];
+        showMessage(msg, "Profile updated successfully! Collaboration Hub access is unlocked.", "success");
+      } catch (err) {
+        showMessage(msg, err.message || "Failed to update profile.", "error");
+      }
+    });
+
+    $("settings-notif-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("settings-notif-msg");
+      try {
+        state.profile = await db.updateProfile(state.profile.id, {
+          notify_approvals: $("pref-approvals").checked,
+          notify_levelup: $("pref-levelup").checked,
+          notify_replies: $("pref-replies").checked
+        });
+        showMessage(msg, "Notification preferences saved.", "success");
+      } catch (err) {
+        showMessage(msg, err.message || "Failed to save preferences.", "error");
+      }
+    });
+
+    $("settings-password-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("settings-password-msg");
+      const p1 = $("settings-new-password").value;
+      const p2 = $("settings-confirm-password").value;
+      if (p1 !== p2) {
+        showMessage(msg, "Passwords do not match.", "error");
+        return;
+      }
+      try {
+        await db.updatePassword(p1);
+        $("settings-password-form").reset();
+        showMessage(msg, "Password updated.", "success");
+      } catch (err) {
+        showMessage(msg, err.message || "Could not update password.", "error");
+      }
+    });
+
+    // Admin tabs
+    document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-admin-tab]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.adminTab = btn.dataset.adminTab;
+        renderAdminDashboard();
+      });
+    });
+
+    // Citation modal copy buttons
+    $("cite-close").addEventListener("click", () => ($("cite-overlay").hidden = true));
+    document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const text = $(btn.dataset.copyTarget).textContent;
+        await navigator.clipboard.writeText(text);
+        $("cite-feedback").textContent = "Citation copied to clipboard.";
+      });
+    });
+
+    // Footer legal modals
+    document.querySelectorAll("[data-legal]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const info = LEGAL_CONTENT[btn.dataset.legal];
+        if (!info) return;
+        $("legal-title").textContent = info.title;
+        $("legal-body").innerHTML = info.html;
+        $("legal-overlay").hidden = false;
+      });
+    });
+    $("legal-close").addEventListener("click", () => ($("legal-overlay").hidden = true));
+
+    // Sign out confirmation
+    const openSignOut = () => ($("signout-overlay").hidden = false);
+    $("menu-sign-out").addEventListener("click", openSignOut);
+    $("settings-sign-out").addEventListener("click", openSignOut);
+    $("signout-cancel").addEventListener("click", () => ($("signout-overlay").hidden = true));
+    $("signout-confirm").addEventListener("click", async () => {
+      await db.signOut();
+      window.location.reload();
+    });
+  }
+
+  async function init() {
+    populateSelectOptions();
+    renderFaq();
+    wireEvents();
+
+    try {
+      const session = await db.getSession();
+      if (session) {
+        await bootstrapApp(session);
+      }
+    } catch (err) {
+      console.error("ARCH startup error:", err);
+    }
+  }
+
+  init();
+})();

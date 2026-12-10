@@ -15,11 +15,10 @@
         <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
       <a class="brand" href="#home" data-view="home">
-        <svg class="arch-mark" viewBox="0 0 40 44" aria-hidden="true">
-          <path d="M8 38V20a12 12 0 0 1 24 0v18" fill="none" stroke="currentColor"/>
-          <path d="M8 26h24" fill="none" stroke="currentColor"/>
-        </svg>
         <span class="brand-wordmark">ARCH</span>
+        <svg class="arch-mark" viewBox="0 0 40 48" aria-hidden="true">
+          <path d="M8 44V20a12 12 0 0 1 24 0v24" fill="none" stroke="currentColor"/>
+        </svg>
         <span class="brand-description">Academic Repository &amp;<br />Collaboration Hub</span>
       </a>
     </div>
@@ -181,7 +180,7 @@
             <p class="complete-email">Signed in as <strong id="complete-email"></strong></p>
             <input id="complete-name" type="text" autocomplete="name" placeholder="Full Name" required />
             <select id="complete-strand" class="select-input" required></select>
-            <input id="complete-grade" type="text" placeholder="Year Level or Grade (e.g., 3rd Year, Grade 12, Graduated)" />
+            <input id="complete-grade" type="text" placeholder="Year Level or Grade (e.g., 3rd Year, Grade 12, Graduated)" required />
 
             <div id="complete-password-fields" class="password-fields">
               <p class="field-hint">Set a password so you can also sign in with email and password later.</p>
@@ -202,13 +201,12 @@
           <!-- main search section -->
           <div class="home-hero">
             <div class="hero-brand">
-              <svg class="hero-mark" viewBox="0 0 40 44" aria-hidden="true">
-                <path d="M8 38V20a12 12 0 0 1 24 0v18" fill="none" stroke="currentColor"/>
-                <path d="M8 26h24" fill="none" stroke="currentColor"/>
-              </svg>
               <span class="hero-wordmark">ARCH</span>
+              <svg class="hero-mark" viewBox="0 0 40 48" aria-hidden="true">
+                <path d="M8 44V20a12 12 0 0 1 24 0v24" fill="none" stroke="currentColor"/>
+              </svg>
+              <span class="hero-description">Academic Repository &amp;<br />Collaboration Hub</span>
             </div>
-            <p class="hero-description">Academic Repository &amp; Collaboration Hub for USTP Scholars</p>
 
             <form id="home-search-form" class="home-search-wrap">
               <div class="home-search">
@@ -218,7 +216,7 @@
                 </button>
               </div>
 
-              <!-- three homepage filters: year published, courses, and research type -->
+              <!-- four homepage filters: year published, courses/strands, research types, and research categories -->
               <div class="home-filter-bar">
                 <div class="home-filter-group">
                   <select id="home-year-select" aria-label="Year published"></select>
@@ -226,20 +224,10 @@
                 </div>
                 <select id="home-course-select" aria-label="Courses and strands"></select>
                 <select id="home-type-select" aria-label="Research type"></select>
+                <select id="home-category-select" aria-label="Research category"></select>
               </div>
             </form>
           </div>
-
-          <!-- research categories -->
-          <section class="home-block">
-            <div class="block-head">
-              <div>
-                <h2>Research Categories</h2>
-                <p class="muted">Browse approved studies organized by academic discipline.</p>
-              </div>
-            </div>
-            <div id="home-categories-grid" class="category-grid"></div>
-          </section>
 
           <!-- featured research -->
           <section class="home-block">
@@ -274,17 +262,6 @@
               <button class="button button-secondary button-sm" type="button" data-view="repository">View All</button>
             </div>
             <div id="recent-research" class="research-grid"></div>
-          </section>
-
-          <!-- explore by courses -->
-          <section class="home-block">
-            <div class="block-head">
-              <div>
-                <h2>Explore by Courses</h2>
-                <p class="muted">Filter research outputs by USTP college or Senior High School strand.</p>
-              </div>
-            </div>
-            <div id="home-courses-grid" class="course-grid"></div>
           </section>
         </div>
 
@@ -436,7 +413,15 @@
           </div>
         </div>
 
-        <!-- rules agreement gate shown before posting or replying -->
+        <!-- account details completion gate shown before accessing collaboration hub -->
+        <div id="hub-profile-gate" class="rules-gate" hidden>
+          <h3>Complete Your Account Details First</h3>
+          <p>To participate in the Collaboration Hub, you must first complete all of your researcher account details in Settings:</p>
+          <ul id="hub-profile-checklist" class="profile-checklist"></ul>
+          <button id="go-complete-profile" class="button button-primary" type="button">Update Account Details in Settings</button>
+        </div>
+
+        <!-- rules agreement gate shown after account details are complete -->
         <div id="hub-rules-gate" class="rules-gate" hidden>
           <h3>Community Guidelines &amp; Academic Integrity Notice</h3>
           <p>Before participating in the Collaboration Hub, please review and agree to these rules:</p>
@@ -557,15 +542,15 @@
               <input id="settings-avatar-input" type="file" accept="image/png,image/jpeg,image/webp" />
             </label>
             <label>
-              <span>Full Name</span>
+              <span>Full Name *</span>
               <input id="settings-name" type="text" required />
             </label>
             <label>
-              <span>College / Strand</span>
-              <select id="settings-strand"></select>
+              <span>College / Strand *</span>
+              <select id="settings-strand" required></select>
             </label>
             <label>
-              <span>Grade / Year Level</span>
+              <span>Grade / Year Level *</span>
               <input id="settings-grade" type="text" placeholder="e.g., 4th Year, Grade 12" />
             </label>
             <label class="remember-option">
@@ -573,8 +558,8 @@
               <span>Graduated / Alumni</span>
             </label>
             <label>
-              <span>Research Interests (comma-separated)</span>
-              <input id="settings-interests" type="text" placeholder="e.g., Machine Learning, Renewable Energy, Public Health" />
+              <span>Research Interests (comma-separated) *</span>
+              <input id="settings-interests" type="text" placeholder="e.g., Machine Learning, Renewable Energy, Public Health" required />
             </label>
             <label class="remember-option">
               <input id="settings-privacy" type="checkbox" />
