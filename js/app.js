@@ -2,27 +2,90 @@
   const db = window.archDb;
 
   const COURSES_AND_STRANDS = [
-    "BS Information Technology",
-    "BS Computer Science",
-    "BS Data Science",
-    "BS Electronics Engineering",
-    "BS Electrical Engineering",
-    "BS Civil Engineering",
-    "BS Mechanical Engineering",
-    "BS Computer Engineering",
-    "BS Architecture",
-    "BS Applied Mathematics",
-    "BS Chemistry",
-    "BS Environmental Science",
-    "BS Food Science and Technology",
-    "BS Technology Communication Management",
-    "Bachelor of Secondary Education",
-    "Bachelor of Technical-Vocational Teacher Education",
-    "SHS - STEM (Science, Technology, Engineering, and Mathematics)",
-    "SHS - ABM (Accountancy, Business, and Management)",
-    "SHS - HUMSS (Humanities and Social Sciences)",
-    "SHS - TVL (Technical-Vocational-Livelihood)",
-    "Faculty / Graduate Researcher"
+    "College of Engineering and Architecture (CEA)",
+    "College of Information Technology and Computing (CITC)",
+    "College of Science and Mathematics (CSM)",
+    "College of Science and Technology Education (CSTE)",
+    "College of Technology (COT)",
+    "College of Nursing",
+    "College of Medicine",
+    "Institute of Governance, Innovations and Sustainability (IGIS)",
+    "Senior High School (SHS)"
+  ];
+
+  const LEGACY_STRAND_MAP = {
+    "College of Engineering and Architecture (CEA)": [
+      "bs civil engineering",
+      "bs electronics engineering",
+      "bs electrical engineering",
+      "bs mechanical engineering",
+      "bs computer engineering",
+      "bs architecture",
+      "cea"
+    ],
+    "College of Information Technology and Computing (CITC)": [
+      "bs information technology",
+      "bs computer science",
+      "bs data science",
+      "bs technology communication management",
+      "citc"
+    ],
+    "College of Science and Mathematics (CSM)": [
+      "bs applied mathematics",
+      "bs chemistry",
+      "bs environmental science",
+      "bs food science and technology",
+      "csm"
+    ],
+    "College of Science and Technology Education (CSTE)": [
+      "bachelor of secondary education",
+      "bachelor of technical-vocational teacher education",
+      "cste"
+    ],
+    "College of Technology (COT)": [
+      "cot"
+    ],
+    "College of Nursing": [
+      "nursing",
+      "bs nursing"
+    ],
+    "College of Medicine": [
+      "medicine",
+      "doctor of medicine"
+    ],
+    "Institute of Governance, Innovations and Sustainability (IGIS)": [
+      "igis"
+    ],
+    "Senior High School (SHS)": [
+      "shs - stem (science, technology, engineering, and mathematics)",
+      "shs - abm (accountancy, business, and management)",
+      "shs - humss (humanities and social sciences)",
+      "shs - tvl (technical-vocational-livelihood)",
+      "shs"
+    ]
+  };
+
+  const DEFAULT_FACULTY = [
+    {
+      full_name: "Dr. Maria Angeles Dano-Hinosolango",
+      avatar_url: "assets/dano-hinosolango.jpg",
+      department: "",
+      academic_specialization: "",
+      areas_of_expertise: [],
+      guidance_info: "",
+      consultation_info: "",
+      is_approved: true
+    },
+    {
+      full_name: "Ms. Jessa Mae N. Sardan",
+      avatar_url: "assets/sardan.jpg",
+      department: "",
+      academic_specialization: "",
+      areas_of_expertise: [],
+      guidance_info: "",
+      consultation_info: "",
+      is_approved: true
+    }
   ];
 
   const RESEARCH_TYPES = [
@@ -36,7 +99,7 @@
     "Experimental Study"
   ];
 
-  const RECENT_YEARS = Array.from({ length: 12 }, (_, idx) => String(2026 - idx)); // 2026 down to 2015
+  const RECENT_YEARS = Array.from({ length: 12 }, (_, idx) => String(2026 - idx));
 
   const FAQ_ITEMS = [
     {
@@ -127,6 +190,39 @@
     return { pts, level };
   }
 
+  function matchesCollegeOrStrand(recordStrand, selectedCollege) {
+    if (!selectedCollege) return true;
+    const raw = String(recordStrand || "").trim().toLowerCase();
+    const target = String(selectedCollege).trim().toLowerCase();
+    if (!raw) return false;
+    if (raw === target) return true;
+
+    const aliases = LEGACY_STRAND_MAP[selectedCollege] || [];
+    return aliases.some((alias) => raw === alias || raw.includes(alias));
+  }
+
+  function resolveCanonicalStrand(recordStrand) {
+    const raw = String(recordStrand || "").trim();
+    if (!raw) return "";
+    const exact = COURSES_AND_STRANDS.find((c) => c.toLowerCase() === raw.toLowerCase());
+    if (exact) return exact;
+    const mapped = COURSES_AND_STRANDS.find((c) => matchesCollegeOrStrand(raw, c));
+    return mapped || raw;
+  }
+
+  function jumpToStrandFilter(strandValue) {
+    const canonical = resolveCanonicalStrand(strandValue);
+    $("search-input").value = "";
+    $("category-filter").value = "";
+    $("year-filter").value = "";
+    $("year-custom-filter").hidden = true;
+    $("year-custom-filter").value = "";
+    $("type-filter").value = "";
+    $("strand-filter").value = COURSES_AND_STRANDS.includes(canonical) ? canonical : "";
+    state.visibleCount = 10;
+    setView("repository");
+  }
+
   function getProfileCompletionStatus(profile) {
     const hasName = Boolean(profile?.full_name && profile.full_name.trim().length >= 2);
     const hasStrand = Boolean(profile?.strand && profile.strand.trim().length > 0);
@@ -151,10 +247,10 @@
 
     $("complete-strand").innerHTML = `<option value="">Select College / Strand</option>${strandOptions}`;
     $("home-course-select").innerHTML = `<option value="">Courses / Strands</option>${strandOptions}`;
-    $("strand-filter").innerHTML = `<option value="">All courses</option>${strandOptions}`;
-    $("researcher-strand-filter").innerHTML = `<option value="">All courses</option>${strandOptions}`;
+    $("strand-filter").innerHTML = `<option value="">All colleges &amp; strands</option>${strandOptions}`;
+    $("researcher-strand-filter").innerHTML = `<option value="">All colleges &amp; strands</option>${strandOptions}`;
     $("settings-strand").innerHTML = `<option value="">Select College / Strand</option>${strandOptions}`;
-    $("sub-strand").innerHTML = `<option value="">Select Course / Strand</option>${strandOptions}`;
+    $("sub-strand").innerHTML = `<option value="">Select College / Strand</option>${strandOptions}`;
 
     $("home-type-select").innerHTML = `<option value="">Research Types</option>${typeOptions}`;
     $("type-filter").innerHTML = `<option value="">All types</option>${typeOptions}`;
@@ -317,7 +413,7 @@
       $("header-actions").hidden = true;
       $("complete-email").textContent = user.email || "";
       $("complete-name").value = profile?.full_name || user.user_metadata?.full_name || user.user_metadata?.name || "";
-      $("complete-strand").value = profile?.strand || "";
+      $("complete-strand").value = resolveCanonicalStrand(profile?.strand || "");
       $("complete-grade").value = profile?.grade_level || "";
       return;
     }
@@ -357,6 +453,7 @@
         <div class="card-meta">
           ${statusBadge}
           ${paper.category ? `<span class="pill">${escapeHtml(paper.category)}</span>` : ""}
+          ${paper.strand ? `<button class="pill pill-neutral pill-link" type="button" data-filter-strand="${escapeHtml(paper.strand)}">${escapeHtml(paper.strand)}</button>` : ""}
           ${paper.research_type ? `<span class="pill pill-neutral">${escapeHtml(paper.research_type)}</span>` : ""}
           ${paper.academic_year ? `<span class="pill pill-neutral">${escapeHtml(paper.academic_year)}</span>` : ""}
         </div>
@@ -383,6 +480,10 @@
 
     container.querySelectorAll("[data-open-paper]").forEach((btn) => {
       btn.addEventListener("click", () => openPaperDetails(btn.dataset.openPaper));
+    });
+
+    container.querySelectorAll("[data-filter-strand]").forEach((btn) => {
+      btn.addEventListener("click", () => jumpToStrandFilter(btn.dataset.filterStrand));
     });
 
     container.querySelectorAll("[data-cite-paper]").forEach((btn) => {
@@ -413,7 +514,6 @@
   }
 
   function renderHome() {
-    // 1. Featured Research
     const featured = state.papers.filter((p) => p.is_featured).slice(0, 4);
     const featuredEl = $("featured-research");
     if (!featured.length) {
@@ -426,6 +526,7 @@
             <div class="card-meta">
               <span class="pill">Featured</span>
               ${p.category ? `<span class="pill pill-neutral">${escapeHtml(p.category)}</span>` : ""}
+              ${p.strand ? `<button class="pill pill-neutral pill-link" type="button" data-filter-strand="${escapeHtml(p.strand)}">${escapeHtml(p.strand)}</button>` : ""}
               ${p.academic_year ? `<span class="pill pill-neutral">${escapeHtml(p.academic_year)}</span>` : ""}
             </div>
             <button class="card-title-link" type="button" data-open-paper="${escapeHtml(p.id)}">${escapeHtml(p.title)}</button>
@@ -441,7 +542,6 @@
       wirePaperCardActions(featuredEl);
     }
 
-    // 2. Popular Research Topics
     const topicCounts = {};
     state.papers.forEach((p) => {
       if (!p.category) return;
@@ -474,7 +574,6 @@
       });
     }
 
-    // 3. Recently Added Research
     const recent = state.papers.slice(0, 4);
     const recentEl = $("recent-research");
     if (!recent.length) {
@@ -508,7 +607,7 @@
 
     let filtered = state.papers.filter((p) => {
       if (cat && p.category !== cat) return false;
-      if (strand && p.strand !== strand) return false;
+      if (strand && !matchesCollegeOrStrand(p.strand, strand)) return false;
       if (year && String(p.academic_year || "") !== String(year)) return false;
       if (type && p.research_type !== type) return false;
       if (q) {
@@ -590,12 +689,13 @@
     $("details-content").innerHTML = `
       <div class="card-meta">
         ${paper.category ? `<span class="pill">${escapeHtml(paper.category)}</span>` : ""}
+        ${paper.strand ? `<button class="pill pill-neutral pill-link" type="button" id="detail-strand-btn">${escapeHtml(paper.strand)}</button>` : ""}
         ${paper.subcategory ? `<span class="pill pill-neutral">${escapeHtml(paper.subcategory)}</span>` : ""}
         ${paper.research_type ? `<span class="pill pill-neutral">${escapeHtml(paper.research_type)}</span>` : ""}
         ${paper.academic_year ? `<span class="pill pill-neutral">${escapeHtml(paper.academic_year)}</span>` : ""}
       </div>
       <h2>${escapeHtml(paper.title)}</h2>
-      <p class="card-authors"><strong>Authors:</strong> ${escapeHtml(paper.authors || "Unknown")} · <strong>Program:</strong> ${escapeHtml(paper.strand || "USTP")}</p>
+      <p class="card-authors"><strong>Authors:</strong> ${escapeHtml(paper.authors || "Unknown")} · <strong>College / Strand:</strong> ${escapeHtml(paper.strand || "USTP")}</p>
       <div class="card-actions">
         <button class="button button-primary button-sm" type="button" id="detail-cite-btn">Cite Study</button>
         <button class="button button-secondary button-sm" type="button" id="detail-bookmark-btn">${isBookmarked ? "Bookmarked" : "Bookmark Paper"}</button>
@@ -609,6 +709,11 @@
       ${paper.keywords ? `<div class="details-section"><h3>Keywords</h3><p>${escapeHtml(paper.keywords)}</p></div>` : ""}
       ${signedUrl ? `<div class="details-section"><h3>Document Preview</h3><iframe class="pdf-viewer-frame" src="${escapeHtml(signedUrl)}" title="Research PDF Preview"></iframe></div>` : ""}
     `;
+
+    const detailStrandBtn = $("detail-strand-btn");
+    if (detailStrandBtn) {
+      detailStrandBtn.addEventListener("click", () => jumpToStrandFilter(paper.strand));
+    }
 
     $("detail-cite-btn").addEventListener("click", () => openCitationModal(paper.id));
     $("detail-bookmark-btn").addEventListener("click", async (e) => {
@@ -845,7 +950,7 @@
     const strand = $("researcher-strand-filter").value;
 
     const list = state.researchers.filter((r) => {
-      if (strand && r.strand !== strand) return false;
+      if (strand && !matchesCollegeOrStrand(r.strand, strand)) return false;
       if (q) {
         const hay = `${r.full_name} ${r.strand} ${(r.research_interests || []).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -878,37 +983,54 @@
 
   async function renderFaculty() {
     if (!state.faculty.length) {
-      state.faculty = await db.listFaculty();
+      const dbFaculty = await db.listFaculty().catch(() => []);
+      const merged = [...dbFaculty];
+      const existingNames = new Set(merged.map((f) => String(f.full_name || "").trim().toLowerCase()));
+      DEFAULT_FACULTY.forEach((item) => {
+        if (!existingNames.has(item.full_name.toLowerCase())) {
+          merged.push(item);
+        }
+      });
+      state.faculty = merged;
     }
+
     const q = $("faculty-search").value.trim().toLowerCase();
-    const approved = state.faculty.filter((f) => f.is_approved);
+    const approved = state.faculty.filter((f) => f.is_approved !== false);
     const list = approved.filter((f) => {
       if (!q) return true;
-      const hay = `${f.full_name} ${f.department} ${f.academic_specialization} ${(f.areas_of_expertise || []).join(" ")}`.toLowerCase();
+      const hay = `${f.full_name} ${f.department || ""} ${f.academic_specialization || ""} ${(f.areas_of_expertise || []).join(" ")}`.toLowerCase();
       return hay.includes(q);
     });
 
     const grid = $("faculty-grid");
     if (!list.length) {
-      grid.innerHTML = `<p class="empty-box">No verified faculty mentors listed yet.</p>`;
+      grid.innerHTML = `<p class="empty-box">No verified faculty mentors match your search.</p>`;
       return;
     }
 
     grid.innerHTML = list
-      .map(
-        (f) => `
-        <article class="research-card">
-          <div class="card-meta">
-            <span class="pill">Faculty Mentor</span>
-            ${f.department ? `<span class="pill pill-neutral">${escapeHtml(f.department)}</span>` : ""}
-          </div>
-          <h3>${escapeHtml(f.full_name)}</h3>
-          <p class="card-authors">${escapeHtml(f.academic_specialization || "")}</p>
-          ${f.areas_of_expertise?.length ? `<p class="card-abstract"><strong>Expertise:</strong> ${escapeHtml(f.areas_of_expertise.join(", "))}</p>` : ""}
-          ${f.guidance_info ? `<p class="card-abstract"><strong>Guidance Areas:</strong> ${escapeHtml(f.guidance_info)}</p>` : ""}
-          ${f.consultation_info ? `<p class="card-keywords"><strong>Consultation:</strong> ${escapeHtml(f.consultation_info)}</p>` : ""}
-        </article>`
-      )
+      .map((f) => {
+        const initials = (f.full_name || "F").replace(/^(Dr\.|Ms\.|Mr\.|Prof\.)\s*/i, "").charAt(0).toUpperCase();
+        return `
+          <article class="research-card">
+            <div class="faculty-card-head">
+              <div class="faculty-avatar">
+                ${f.avatar_url ? `<img src="${escapeHtml(f.avatar_url)}" alt="${escapeHtml(f.full_name)}" />` : escapeHtml(initials)}
+              </div>
+              <div class="faculty-title-wrap">
+                <div class="card-meta">
+                  <span class="pill">Faculty Mentor</span>
+                  ${f.department ? `<span class="pill pill-neutral">${escapeHtml(f.department)}</span>` : ""}
+                </div>
+                <h3>${escapeHtml(f.full_name)}</h3>
+              </div>
+            </div>
+            ${f.academic_specialization ? `<p class="card-authors">${escapeHtml(f.academic_specialization)}</p>` : ""}
+            ${f.areas_of_expertise?.length ? `<p class="card-abstract"><strong>Expertise:</strong> ${escapeHtml(f.areas_of_expertise.join(", "))}</p>` : ""}
+            ${f.guidance_info ? `<p class="card-abstract"><strong>Guidance Areas:</strong> ${escapeHtml(f.guidance_info)}</p>` : ""}
+            ${f.consultation_info ? `<p class="card-keywords"><strong>Consultation:</strong> ${escapeHtml(f.consultation_info)}</p>` : ""}
+          </article>`;
+      })
       .join("");
   }
 
@@ -969,7 +1091,7 @@
     const p = state.profile;
     if (!p) return;
     $("settings-name").value = p.full_name || "";
-    $("settings-strand").value = p.strand || "";
+    $("settings-strand").value = resolveCanonicalStrand(p.strand || "");
     $("settings-grade").value = p.grade_level || "";
     $("settings-graduated").checked = Boolean(p.is_graduated);
     $("settings-interests").value = (p.research_interests || []).join(", ");
@@ -1097,7 +1219,7 @@
       body.innerHTML = `
         <div class="admin-table-wrap">
           <table class="admin-table">
-            <thead><tr><th>Name &amp; Email</th><th>Course / Strand</th><th>Role</th><th>Change Role</th></tr></thead>
+            <thead><tr><th>Name &amp; Email</th><th>College / Strand</th><th>Role</th><th>Change Role</th></tr></thead>
             <tbody>
               ${profiles
                 .map(
@@ -1155,6 +1277,33 @@
       await renderRankings();
       body.innerHTML = $("rankings-content").outerHTML;
     }
+  }
+
+  function applyHomeFiltersAndOpenRepository() {
+    const q = $("home-search-input").value.trim();
+    const year = getSelectedYear("home-year-select", "home-year-custom");
+    const course = $("home-course-select").value;
+    const type = $("home-type-select").value;
+    const category = $("home-category-select").value;
+
+    $("search-input").value = q;
+    $("strand-filter").value = course;
+    $("type-filter").value = type;
+    $("category-filter").value = category;
+
+    if ($("home-year-select").value === "custom") {
+      $("year-filter").value = "custom";
+      $("year-custom-filter").hidden = false;
+      $("year-custom-filter").value = year;
+    } else {
+      $("year-filter").value = year;
+      $("year-custom-filter").hidden = true;
+      $("year-custom-filter").value = "";
+    }
+
+    state.visibleCount = 10;
+    if (q) saveSearchQuery(q);
+    setView("repository");
   }
 
   function wireEvents() {
@@ -1305,29 +1454,19 @@
 
     $("home-search-form").addEventListener("submit", (e) => {
       e.preventDefault();
-      const q = $("home-search-input").value.trim();
-      const year = getSelectedYear("home-year-select", "home-year-custom");
-      const course = $("home-course-select").value;
-      const type = $("home-type-select").value;
-      const category = $("home-category-select").value;
+      applyHomeFiltersAndOpenRepository();
+    });
 
-      $("search-input").value = q;
-      $("strand-filter").value = course;
-      $("type-filter").value = type;
-      $("category-filter").value = category;
+    ["home-course-select", "home-type-select", "home-category-select"].forEach((id) => {
+      $(id).addEventListener("change", () => {
+        if ($(id).value) applyHomeFiltersAndOpenRepository();
+      });
+    });
 
-      if ($("home-year-select").value === "custom") {
-        $("year-filter").value = "custom";
-        $("year-custom-filter").hidden = false;
-        $("year-custom-filter").value = year;
-      } else {
-        $("year-filter").value = year;
-        $("year-custom-filter").hidden = true;
-        $("year-custom-filter").value = "";
+    $("home-year-select").addEventListener("change", () => {
+      if ($("home-year-select").value && $("home-year-select").value !== "custom") {
+        applyHomeFiltersAndOpenRepository();
       }
-
-      if (q) saveSearchQuery(q);
-      setView("repository");
     });
 
     $("search-form").addEventListener("submit", (e) => {
