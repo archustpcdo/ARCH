@@ -101,14 +101,209 @@
 
   const RECENT_YEARS = Array.from({ length: 12 }, (_, idx) => String(2026 - idx));
 
+  const MANUSCRIPT_TEMPLATES = [
+    {
+      id: "imrad-paper",
+      badge: "Journal & Conference Format",
+      audience: "All Colleges & SHS",
+      title: "IMRaD Research Paper Template",
+      filename: "ARCH_IMRaD_Research_Template.doc",
+      summary: "Standard Introduction, Methods, Results, and Discussion manuscript layout with abstract and keyword structure.",
+      specs: "Times New Roman 12pt · 1.5 Line Spacing · 1-inch Margins · APA 7th Ed.",
+      content: [
+        "TITLE OF THE RESEARCH STUDY (CENTERED, BOLD, UPPERCASE)",
+        "",
+        "Author One, Author Two, and Author Three",
+        "Department / College, University of Science and Technology of Southern Philippines",
+        "Cagayan de Oro City, Philippines",
+        "",
+        "ABSTRACT",
+        "Write a concise 150 to 250-word single-paragraph summary stating the background, objective, methodology, key quantitative or qualitative findings, and main conclusion.",
+        "Keywords: keyword 1, keyword 2, keyword 3, keyword 4, keyword 5",
+        "",
+        "1. INTRODUCTION",
+        "- Background and context of the problem",
+        "- Review of key related literature and identified research gap",
+        "- Specific research objectives or hypotheses",
+        "",
+        "2. METHODOLOGY",
+        "- Research design and study locale",
+        "- Participants, sampling technique, or materials used",
+        "- Data gathering procedure and instrumentation",
+        "- Statistical treatment or qualitative analysis framework",
+        "- Ethical considerations",
+        "",
+        "3. RESULTS AND DISCUSSION",
+        "- Presentation of findings aligned with each research objective",
+        "- Tables and figures numbered sequentially with descriptive captions",
+        "- Interpretation and comparison with existing studies",
+        "",
+        "4. CONCLUSION AND RECOMMENDATIONS",
+        "- Direct answers to the research objectives",
+        "- Practical applications and recommendations for future work",
+        "",
+        "REFERENCES (APA 7th Edition)"
+      ].join("\n")
+    },
+    {
+      id: "capstone-format",
+      badge: "Computing & Engineering",
+      audience: "CITC · CEA · COT",
+      title: "Capstone Project Manuscript Format",
+      filename: "ARCH_Capstone_Project_Format.doc",
+      summary: "Five-chapter institutional capstone format covering system architecture, prototyping, testing, and evaluation.",
+      specs: "Times New Roman 12pt · Double-Spaced · Left Margin 1.5 in, Top/Right/Bottom 1.0 in",
+      content: [
+        "CAPSTONE PROJECT TITLE",
+        "A Capstone Project Presented to the Faculty of [College Name]",
+        "University of Science and Technology of Southern Philippines",
+        "",
+        "PRELIMINARY PAGES",
+        "- Title Page",
+        "- Approval Sheet",
+        "- Dedication and Acknowledgment",
+        "- Abstract (200 to 300 words)",
+        "- Table of Contents, List of Figures, and List of Tables",
+        "",
+        "CHAPTER 1: INTRODUCTION",
+        "1.1 Project Context",
+        "1.2 Purpose and Description",
+        "1.3 Objectives of the Study (General and Specific)",
+        "1.4 Scope and Limitations",
+        "1.5 Significance of the Study",
+        "",
+        "CHAPTER 2: REVIEW OF RELATED LITERATURE AND SYSTEMS",
+        "2.1 Related Concepts and Technical Studies",
+        "2.2 Review of Existing Systems / Comparison Matrix",
+        "2.3 Synthesis and Conceptual Framework",
+        "",
+        "CHAPTER 3: METHODOLOGY",
+        "3.1 Software / Hardware Development Methodology",
+        "3.2 System Architecture and Block Diagrams",
+        "3.3 Requirements Specification and Design",
+        "3.4 Testing and Evaluation Plan (e.g., ISO/IEC 25010, Accuracy Metrics)",
+        "",
+        "CHAPTER 4: RESULTS AND DISCUSSION",
+        "4.1 System Implementation and Screenshots / Prototypes",
+        "4.2 Functional and Performance Test Results",
+        "4.3 User Acceptance and Evaluation Findings",
+        "",
+        "CHAPTER 5: SUMMARY, CONCLUSION, AND RECOMMENDATIONS",
+        "5.1 Summary of Findings",
+        "5.2 Conclusion",
+        "5.3 Recommendations",
+        "",
+        "REFERENCES & APPENDICES"
+      ].join("\n")
+    },
+    {
+      id: "thesis-dissertation",
+      badge: "Undergraduate & Graduate",
+      audience: "CSM · CSTE · Nursing · Medicine · IGIS · SHS",
+      title: "Standard Thesis & Dissertation Format",
+      filename: "ARCH_Thesis_Dissertation_Format.doc",
+      summary: "Complete academic thesis structure for experimental, descriptive, clinical, policy, and educational research.",
+      specs: "Times New Roman 12pt · Double-Spaced · APA 7th Ed. Citations",
+      content: [
+        "FULL THESIS TITLE",
+        "An Undergraduate / Master's Thesis Presented to the Faculty of [College / Institute]",
+        "University of Science and Technology of Southern Philippines",
+        "",
+        "CHAPTER 1: THE PROBLEM AND ITS SCOPE",
+        "1.1 Introduction",
+        "1.2 Theoretical and Conceptual Framework",
+        "1.3 Statement of the Problem",
+        "1.4 Hypotheses (if applicable)",
+        "1.5 Scope and Delimitation of the Study",
+        "1.6 Significance of the Study",
+        "1.7 Definition of Terms",
+        "",
+        "CHAPTER 2: REVIEW OF RELATED LITERATURE AND STUDIES",
+        "2.1 Thematic Literature Review",
+        "2.2 Related Local and Foreign Studies",
+        "2.3 Synthesis",
+        "",
+        "CHAPTER 3: RESEARCH METHODOLOGY",
+        "3.1 Research Design",
+        "3.2 Research Setting",
+        "3.3 Respondents / Subjects and Sampling Procedure",
+        "3.4 Research Instruments and Validity / Reliability",
+        "3.5 Data Gathering Procedure and Ethics Clearance",
+        "3.6 Statistical Treatment of Data",
+        "",
+        "CHAPTER 4: PRESENTATION, ANALYSIS, AND INTERPRETATION OF DATA",
+        "",
+        "CHAPTER 5: SUMMARY, CONCLUSIONS, AND RECOMMENDATIONS",
+        "",
+        "REFERENCES",
+        "APPENDICES (Instruments, Ethics Approval, Raw Computations, Curriculum Vitae)"
+      ].join("\n")
+    },
+    {
+      id: "title-abstract-sheet",
+      badge: "Front Matter & Repository Metadata",
+      audience: "All ARCH Submissions",
+      title: "Title Page, Abstract & Authorization Sheet",
+      filename: "ARCH_Title_Abstract_Authorization_Template.doc",
+      summary: "Ready-to-fill cover page, structured abstract template, and author repository publication consent form.",
+      specs: "Required front matter for PDF uploads to ARCH",
+      content: [
+        "UNIVERSITY OF SCIENCE AND TECHNOLOGY OF SOUTHERN PHILIPPINES",
+        "Claro M. Recto Avenue, Lapasan, Cagayan de Oro City",
+        "[COLLEGE / DEPARTMENT / SENIOR HIGH SCHOOL]",
+        "",
+        "[FULL TITLE OF RESEARCH PAPER]",
+        "",
+        "Submitted by:",
+        "[Last Name, First Name M.I.]",
+        "[Last Name, First Name M.I.]",
+        "",
+        "Research Adviser:",
+        "[Title and Full Name of Adviser]",
+        "",
+        "[Month, Year]",
+        "",
+        "------------------------------------------------------------",
+        "ABSTRACT",
+        "[Paste 150 to 250-word abstract here.]",
+        "Keywords: [5 comma-separated keywords]",
+        "",
+        "------------------------------------------------------------",
+        "ARCH REPOSITORY PUBLICATION AUTHORIZATION",
+        "We, the undersigned authors, certify that this manuscript is our original academic work and authorize the USTP Academic Repository & Collaboration Hub (ARCH) to index and archive this PDF for scholarly reference."
+      ].join("\n")
+    },
+    {
+      id: "submission-checklist",
+      badge: "Quality & Formatting Guide",
+      audience: "Before Submitting a PDF",
+      title: "ARCH PDF Submission & Formatting Checklist",
+      filename: "ARCH_PDF_Submission_Checklist.doc",
+      summary: "Pre-submission verification checklist covering PDF readability, file size limits, metadata, and citation accuracy.",
+      specs: "Max File Size: 20 MB · Searchable PDF Format",
+      content: [
+        "ARCH REPOSITORY PRE-SUBMISSION CHECKLIST",
+        "",
+        "[ ] 1. File Format: Saved as a single searchable PDF (.pdf), not a scanned image-only file.",
+        "[ ] 2. File Size: Compressed cleanly under 20 MB without blurry figures or tables.",
+        "[ ] 3. Title & Authors: Title matches the approved defense manuscript; all authors are listed in proper order.",
+        "[ ] 4. Abstract & Objectives: Complete abstract and clear research objectives are pasted into the submission form.",
+        "[ ] 5. Keywords: At least 4 to 6 accurate search keywords included.",
+        "[ ] 6. Citations & References: All in-text citations match the reference list (APA 7th ed. or discipline standard).",
+        "[ ] 7. Privacy & Ethics: No confidential participant names, raw personal IDs, or private phone numbers inside appendices.",
+        "[ ] 8. Co-Author Consent: All co-authors and your research adviser have approved archiving."
+      ].join("\n")
+    }
+  ];
+
   const FAQ_ITEMS = [
     {
       q: "Who can access and submit research to ARCH?",
-      a: "Students, faculty members, and alumni of USTP with a registered ARCH account can browse approved papers, participate in the Collaboration Hub once their profile details are complete, and submit research manuscripts for administrator approval."
+      a: "Students, faculty members, and alumni of USTP with a registered ARCH account can browse approved papers, participate in the Collaboration Hub once their profile and mobile number are verified, and submit research manuscripts for administrator approval."
     },
     {
-      q: "Why do I need to update my account details before using the Collaboration Hub?",
-      a: "Completing your Full Name, College or Strand, Year or Grade Level, and Research Interests ensures academic accountability and helps peers and faculty mentors connect with you based on your discipline."
+      q: "Why do I need to verify my mobile number before using the Collaboration Hub?",
+      a: "Verifying a valid mobile number prevents spam accounts and ensures academic accountability when asking questions, sharing datasets, or replying to fellow researchers."
     },
     {
       q: "How long does research approval take?",
@@ -139,7 +334,7 @@
     },
     privacy: {
       title: "Privacy Policy",
-      html: "<p>ARCH collects only the profile information needed to verify academic affiliation and attribute research outputs. You can control whether your profile appears in the public Researchers directory at any time under <strong>Settings</strong>.</p>"
+      html: "<p>ARCH collects only the profile information needed to verify academic affiliation and attribute research outputs. Your verified mobile number is kept private for account security and is never displayed publicly.</p>"
     },
     terms: {
       title: "Terms of Use",
@@ -161,8 +356,10 @@
     hubPosts: [],
     visibleCount: 10,
     activePaperId: null,
+    activeTemplateId: null,
+    pendingMobileNumber: "",
+    pendingMobileCode: "",
     adminTab: "submissions",
-    yrTab: "submissions",
     searchHistory: JSON.parse(localStorage.getItem("arch_search_history") || "[]"),
     recentlyVisited: JSON.parse(localStorage.getItem("arch_recent_visits") || "[]")
   };
@@ -187,7 +384,30 @@
   function getRankInfo(points) {
     const pts = Number(points || 0);
     const level = Math.floor(pts / 5);
-    return { pts, level };
+    const progressInLevel = pts % 5;
+    const progressPercent = Math.round((progressInLevel / 5) * 100);
+    const pointsToNext = 5 - progressInLevel;
+    return { pts, level, progressInLevel, progressPercent, pointsToNext };
+  }
+
+  function normalizePhMobile(raw) {
+    const digits = String(raw || "").replace(/[^\d+]/g, "");
+    if (/^09\d{9}$/.test(digits)) {
+      return "+63" + digits.slice(1);
+    }
+    if (/^\+639\d{9}$/.test(digits)) {
+      return digits;
+    }
+    if (/^639\d{9}$/.test(digits)) {
+      return "+" + digits;
+    }
+    return null;
+  }
+
+  function maskMobile(num) {
+    const str = String(num || "");
+    if (str.length < 7) return str;
+    return str.slice(0, 6) + "****" + str.slice(-3);
   }
 
   function formatKeywords(keywords) {
@@ -285,16 +505,39 @@
     const hasStrand = Boolean(profile?.strand && profile.strand.trim().length > 0);
     const hasGrade = Boolean((profile?.grade_level && profile.grade_level.trim().length > 0) || profile?.is_graduated);
     const hasInterests = Array.isArray(profile?.research_interests) && profile.research_interests.length > 0;
+    const hasMobile = Boolean(profile?.mobile_verified && profile?.mobile_number);
 
     return {
-      isComplete: hasName && hasStrand && hasGrade && hasInterests,
+      isComplete: hasName && hasStrand && hasGrade && hasInterests && hasMobile,
+      hasMobile,
       items: [
         { label: "Full Name", done: hasName, value: profile?.full_name || "Missing" },
         { label: "College / Strand", done: hasStrand, value: profile?.strand || "Missing" },
         { label: "Grade / Year Level", done: hasGrade, value: profile?.is_graduated ? "Graduated / Alumni" : (profile?.grade_level || "Missing") },
-        { label: "Research Interests", done: hasInterests, value: hasInterests ? profile.research_interests.join(", ") : "Missing (add at least 1 topic)" }
+        { label: "Research Interests", done: hasInterests, value: hasInterests ? profile.research_interests.join(", ") : "Missing (add at least 1 topic)" },
+        { label: "Verified Mobile Number", done: hasMobile, value: hasMobile ? maskMobile(profile.mobile_number) : "Not verified yet" }
       ]
     };
+  }
+
+  function downloadTemplateDoc(template) {
+    if (!template) return;
+    const htmlDoc = [
+      "<!DOCTYPE html><html><head><meta charset='utf-8'><title>",
+      escapeHtml(template.title),
+      "</title><style>body{font-family:'Times New Roman',serif;font-size:12pt;line-height:1.5;margin:1in;white-space:pre-wrap;}</style></head><body>",
+      escapeHtml(template.content),
+      "</body></html>"
+    ].join("");
+    const blob = new Blob(["\ufeff", htmlDoc], { type: "application/msword" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = template.filename || "ARCH_Template.doc";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   function populateSelectOptions() {
@@ -361,8 +604,10 @@
       "repository",
       "details",
       "your-research",
+      "templates",
       "collaboration",
       "researchers",
+      "profile",
       "faculty",
       "rankings",
       "faq",
@@ -390,8 +635,10 @@
     if (viewName === "home") renderHome();
     if (viewName === "repository") renderRepository();
     if (viewName === "your-research") renderYourResearch();
+    if (viewName === "templates") renderTemplates();
     if (viewName === "collaboration") renderCollaborationHub();
     if (viewName === "researchers") renderResearchers();
+    if (viewName === "profile") renderProfilePage();
     if (viewName === "faculty") renderFaculty();
     if (viewName === "rankings") renderRankings();
     if (viewName === "settings") fillSettingsForm();
@@ -880,6 +1127,139 @@
     }
   }
 
+  function renderTemplates() {
+    const grid = $("templates-grid");
+    if (!grid) return;
+
+    grid.innerHTML = MANUSCRIPT_TEMPLATES.map(
+      (tpl) => `
+      <article class="research-card">
+        <div class="card-meta">
+          <span class="pill">${escapeHtml(tpl.badge)}</span>
+          <span class="pill pill-neutral">${escapeHtml(tpl.audience)}</span>
+        </div>
+        <h3>${escapeHtml(tpl.title)}</h3>
+        <p class="card-abstract">${escapeHtml(tpl.summary)}</p>
+        <p class="card-keywords"><strong>Formatting Specs:</strong> ${escapeHtml(tpl.specs)}</p>
+        <div class="card-footer-row">
+          <span class="citation-badge">Word (.doc) &amp; Outline</span>
+          <div class="card-actions">
+            <button class="button button-secondary button-sm" type="button" data-preview-tpl="${escapeHtml(tpl.id)}">Preview Outline</button>
+            <button class="button button-primary button-sm" type="button" data-download-tpl="${escapeHtml(tpl.id)}">Download Format</button>
+          </div>
+        </div>
+      </article>`
+    ).join("");
+
+    grid.querySelectorAll("[data-preview-tpl]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tpl = MANUSCRIPT_TEMPLATES.find((t) => t.id === btn.dataset.previewTpl);
+        if (!tpl) return;
+        state.activeTemplateId = tpl.id;
+        $("template-modal-title").textContent = tpl.title;
+        $("template-modal-body").textContent = tpl.content;
+        $("template-modal-overlay").hidden = false;
+      });
+    });
+
+    grid.querySelectorAll("[data-download-tpl]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tpl = MANUSCRIPT_TEMPLATES.find((t) => t.id === btn.dataset.downloadTpl);
+        downloadTemplateDoc(tpl);
+      });
+    });
+  }
+
+  async function renderProfilePage() {
+    const p = state.profile;
+    if (!p) return;
+
+    const rank = getRankInfo(p.helpfulness_points);
+    const initials = (p.full_name || p.email || "A").charAt(0).toUpperCase();
+    const submissions = await db.listUserSubmissions(p.id);
+    const approvedCount = submissions.filter((s) => s.status === "approved").length;
+    const totalCitations = submissions.reduce((sum, s) => sum + Number(s.citation_count || 0), 0);
+    const totalViews = submissions.reduce((sum, s) => sum + Number(s.view_count || 0), 0);
+
+    $("profile-header-card").innerHTML = `
+      <div class="profile-hero-main">
+        <div class="profile-avatar-box">
+          <div class="profile-xl-avatar">
+            ${p.avatar_url ? `<img src="${escapeHtml(p.avatar_url)}" alt="${escapeHtml(p.full_name || "Profile")}" />` : escapeHtml(initials)}
+          </div>
+          <button class="button button-outline button-sm" type="button" id="profile-change-avatar-btn">Change Photo</button>
+        </div>
+
+        <div>
+          <h2>${escapeHtml(p.full_name || "ARCH Researcher")}</h2>
+          <p class="muted">${escapeHtml(p.email || "")}</p>
+          <div class="profile-bio-meta">
+            <span class="pill">Level ${rank.level} Researcher</span>
+            <span class="pill pill-neutral">${escapeHtml(p.strand || "College / Strand not set")}</span>
+            <span class="pill pill-neutral">${escapeHtml(p.is_graduated ? "Graduated / Alumni" : (p.grade_level || "Year level not set"))}</span>
+            ${
+              p.mobile_verified && p.mobile_number
+                ? `<span class="pill pill-success">Mobile Verified (${escapeHtml(maskMobile(p.mobile_number))})</span>`
+                : `<button class="pill pill-danger pill-link" type="button" id="profile-verify-mobile-btn">Verify Mobile Number</button>`
+            }
+          </div>
+          <p class="card-abstract" style="margin-top: 8px;">
+            <strong>Research Interests:</strong> ${escapeHtml((p.research_interests || []).join(", ") || "Not added yet")}
+          </p>
+          <div class="rank-progress-wrap">
+            <div class="rank-progress-label">
+              <span>Collaboration Rank Progress</span>
+              <span>${rank.pts} pts (${rank.pointsToNext} pts to Level ${rank.level + 1})</span>
+            </div>
+            <div class="rank-progress-bar">
+              <div class="rank-progress-fill" style="width: ${rank.progressPercent}%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-actions">
+        <button class="button button-secondary button-sm" type="button" id="profile-edit-btn">Edit Account Details</button>
+      </div>
+    `;
+
+    $("profile-change-avatar-btn").addEventListener("click", () => {
+      $("profile-avatar-file").click();
+    });
+
+    $("profile-edit-btn").addEventListener("click", () => setView("settings"));
+
+    const verifyBtn = $("profile-verify-mobile-btn");
+    if (verifyBtn) {
+      verifyBtn.addEventListener("click", openMobileVerificationModal);
+    }
+
+    $("profile-stats-grid").innerHTML = `
+      <div class="stat-box">
+        <strong>Level ${rank.level}</strong>
+        <span>Collaboration Rank</span>
+      </div>
+      <div class="stat-box">
+        <strong>${rank.pts}</strong>
+        <span>Helpfulness Points</span>
+      </div>
+      <div class="stat-box">
+        <strong>${submissions.length} (${approvedCount} live)</strong>
+        <span>Uploaded Research</span>
+      </div>
+      <div class="stat-box">
+        <strong>${totalCitations} · ${totalViews}</strong>
+        <span>Citations · Views</span>
+      </div>
+    `;
+
+    const listEl = $("profile-submissions-list");
+    listEl.innerHTML = submissions.length
+      ? `<div class="research-grid">${submissions.map((s) => createPaperCard(s, { showStatus: true })).join("")}</div>`
+      : `<p class="empty-box">You have not uploaded any research papers yet. Click "+ Submit Research Paper" to upload your study.</p>`;
+    wirePaperCardActions(listEl);
+  }
+
   async function renderYourResearch() {
     const p = state.profile;
     const { pts, level } = getRankInfo(p.helpfulness_points);
@@ -894,8 +1274,10 @@
           <p class="muted">Collaboration Rank: <strong>Level ${level}</strong> (${pts} Helpfulness Points)</p>
         </div>
       </div>
-      <button class="button button-outline button-sm" type="button" data-view="settings">Edit Profile</button>
+      <button class="button button-outline button-sm" type="button" data-view="profile">Open Full Profile</button>
     `;
+
+    $("workspace-profile-card").querySelector("[data-view]").addEventListener("click", () => setView("profile"));
 
     const submissions = await db.listUserSubmissions(p.id);
     const subEl = $("yr-submissions");
@@ -927,6 +1309,17 @@
     wirePaperCardActions(visEl);
   }
 
+  function openMobileVerificationModal() {
+    state.pendingMobileNumber = "";
+    state.pendingMobileCode = "";
+    $("mobile-number-input").value = state.profile?.mobile_number || "";
+    $("mobile-code-input").value = "";
+    $("mobile-step-phone").hidden = false;
+    $("mobile-step-code").hidden = true;
+    showMessage($("mobile-verify-msg"), "");
+    $("mobile-verify-overlay").hidden = false;
+  }
+
   async function renderCollaborationHub() {
     const completion = getProfileCompletionStatus(state.profile);
     const profileGate = $("hub-profile-gate");
@@ -937,6 +1330,8 @@
       profileGate.hidden = false;
       rulesGate.hidden = true;
       workspace.hidden = true;
+
+      $("hub-verify-mobile-btn").hidden = completion.hasMobile;
 
       $("hub-profile-checklist").innerHTML = completion.items
         .map(
@@ -1220,6 +1615,18 @@
     $("settings-graduated").checked = Boolean(p.is_graduated);
     $("settings-interests").value = (p.research_interests || []).join(", ");
     $("settings-privacy").checked = p.privacy_public !== false;
+
+    const mobStatus = $("settings-mobile-status");
+    const mobBtn = $("settings-verify-mobile-btn");
+    if (p.mobile_verified && p.mobile_number) {
+      mobStatus.textContent = `Verified: ${maskMobile(p.mobile_number)}`;
+      mobStatus.className = "pill pill-success";
+      mobBtn.textContent = "Change Mobile Number";
+    } else {
+      mobStatus.textContent = "Not verified (required for Collaboration Hub)";
+      mobStatus.className = "pill pill-danger";
+      mobBtn.textContent = "Verify Mobile Number";
+    }
 
     $("pref-approvals").checked = p.notify_approvals !== false;
     $("pref-levelup").checked = p.notify_levelup !== false;
@@ -1675,8 +2082,32 @@
     $("open-submit-modal").addEventListener("click", () => {
       $("submit-modal-overlay").hidden = false;
     });
+    $("profile-submit-btn").addEventListener("click", () => {
+      $("submit-modal-overlay").hidden = false;
+    });
     $("close-submit-modal").addEventListener("click", () => ($("submit-modal-overlay").hidden = true));
     $("cancel-submit-btn").addEventListener("click", () => ($("submit-modal-overlay").hidden = true));
+
+    $("close-template-modal").addEventListener("click", () => ($("template-modal-overlay").hidden = true));
+    $("download-template-modal-btn").addEventListener("click", () => {
+      const tpl = MANUSCRIPT_TEMPLATES.find((t) => t.id === state.activeTemplateId);
+      downloadTemplateDoc(tpl);
+    });
+
+    $("profile-avatar-file").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const avatarUrl = await db.uploadAvatar(state.profile.id, file);
+        state.profile = await db.updateProfile(state.profile.id, { avatar_url: avatarUrl });
+        updateSidebarAccount();
+        await renderProfilePage();
+      } catch (err) {
+        alert(err.message || "Could not upload profile photo.");
+      } finally {
+        e.target.value = "";
+      }
+    });
 
     $("sub-category").addEventListener("change", () => {
       const selected = state.categories.find((c) => c.name === $("sub-category").value);
@@ -1719,7 +2150,11 @@
         );
         $("submit-research-form").reset();
         $("submit-modal-overlay").hidden = true;
-        await renderYourResearch();
+        if (state.currentView === "profile") {
+          await renderProfilePage();
+        } else {
+          await renderYourResearch();
+        }
       } catch (err) {
         showMessage(msg, err.message || "Submission failed.", "error");
       } finally {
@@ -1730,6 +2165,74 @@
     $("go-complete-profile").addEventListener("click", () => {
       setView("settings");
       $("settings-name").focus();
+    });
+
+    $("hub-verify-mobile-btn").addEventListener("click", openMobileVerificationModal);
+    $("settings-verify-mobile-btn").addEventListener("click", openMobileVerificationModal);
+    $("close-mobile-modal").addEventListener("click", () => ($("mobile-verify-overlay").hidden = true));
+
+    $("mobile-send-code-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const msg = $("mobile-verify-msg");
+      const normalized = normalizePhMobile($("mobile-number-input").value);
+      if (!normalized) {
+        showMessage(msg, "Enter a valid Philippine mobile number (e.g., 09171234567 or +639171234567).", "error");
+        return;
+      }
+
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      state.pendingMobileNumber = normalized;
+      state.pendingMobileCode = code;
+
+      $("mobile-code-demo-banner").innerHTML = `Verification code for <strong>${escapeHtml(normalized)}</strong>: <strong>${code}</strong><br/><small>Instant verification code active (connect an SMS gateway in Supabase for live text delivery).</small>`;
+      $("mobile-step-phone").hidden = true;
+      $("mobile-step-code").hidden = false;
+      $("mobile-code-input").value = "";
+      $("mobile-code-input").focus();
+      showMessage(msg, "");
+    });
+
+    $("mobile-change-number-btn").addEventListener("click", () => {
+      $("mobile-step-phone").hidden = false;
+      $("mobile-step-code").hidden = true;
+      showMessage($("mobile-verify-msg"), "");
+    });
+
+    $("mobile-confirm-code-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = $("mobile-verify-msg");
+      const entered = $("mobile-code-input").value.trim();
+
+      if (!state.pendingMobileCode || entered !== state.pendingMobileCode) {
+        showMessage(msg, "Invalid 6-digit verification code. Please check and try again.", "error");
+        return;
+      }
+
+      try {
+        showMessage(msg, "Verifying mobile number...");
+        state.profile = await db.updateProfile(state.profile.id, {
+          mobile_number: state.pendingMobileNumber,
+          mobile_verified: true
+        });
+        state.pendingMobileCode = "";
+        $("mobile-verify-overlay").hidden = true;
+
+        if (state.currentView === "collaboration") {
+          await renderCollaborationHub();
+        } else if (state.currentView === "profile") {
+          await renderProfilePage();
+        } else if (state.currentView === "settings") {
+          fillSettingsForm();
+          showMessage($("settings-profile-msg"), "Mobile number verified! Collaboration Hub access is unlocked.", "success");
+        }
+      } catch (err) {
+        const rawErr = String(err.message || "");
+        if (rawErr.includes("23505") || rawErr.toLowerCase().includes("unique")) {
+          showMessage(msg, "This mobile number is already verified on another ARCH account.", "error");
+        } else {
+          showMessage(msg, rawErr || "Could not verify mobile number.", "error");
+        }
+      }
     });
 
     $("accept-hub-rules").addEventListener("click", async () => {
@@ -1799,7 +2302,14 @@
 
         updateSidebarAccount();
         state.researchers = [];
-        showMessage(msg, "Profile updated successfully! Collaboration Hub access is unlocked.", "success");
+        const status = getProfileCompletionStatus(state.profile);
+        showMessage(
+          msg,
+          status.isComplete
+            ? "Profile updated! Collaboration Hub access is unlocked."
+            : "Profile saved. Please also verify your mobile number to unlock the Collaboration Hub.",
+          "success"
+        );
       } catch (err) {
         showMessage(msg, err.message || "Failed to update profile.", "error");
       }
@@ -1879,6 +2389,7 @@
 
   async function init() {
     populateSelectOptions();
+    renderTemplates();
     renderFaq();
     wireEvents();
 
