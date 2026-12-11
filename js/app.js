@@ -295,7 +295,50 @@
       ].join("\n")
     }
   ];
-
+{
+      id: "off-campus-waiver",
+      badge: "Ethics & Fieldwork Form",
+      audience: "All Colleges & SHS",
+      title: "Waiver Form for Off-Campus Activity",
+      filename: "ARCH_Off_Campus_Waiver_Form.docx",
+      fileUrl: "templates/Off_Campus_Waiver_Form.docx",
+      fileTypeLabel: "Official Form (.docx)",
+      summary: "Student and parent/guardian waiver and liability release form required prior to off-campus data gathering.",
+      specs: "Official Form · Print, Sign, and Submit to Adviser"
+    },
+    {
+      id: "interview-consent",
+      badge: "Research Ethics Form",
+      audience: "Qualitative & Mixed-Methods",
+      title: "Informed Interview Consent Form",
+      filename: "ARCH_Interview_Consent_Form.docx",
+      fileUrl: "templates/Interview_Consent_Form.docx",
+      fileTypeLabel: "Official Form (.docx)",
+      summary: "Participant informed consent agreement covering study purpose, voluntary participation, confidentiality, and recording permission.",
+      specs: "Ethics Clearance Requirement · Participant Copy & Researcher Copy"
+    },
+    {
+      id: "request-letter-school",
+      badge: "Institutional Permission",
+      audience: "On-Campus Studies",
+      title: "Request Letter to Conduct Study Inside the School",
+      filename: "ARCH_Request_Letter_In_School.docx",
+      fileUrl: "templates/Request_Letter_In_School.docx",
+      fileTypeLabel: "Letter Template (.docx)",
+      summary: "Formal endorsement letter addressed to deans, department chairs, or campus offices requesting permission to gather data on campus.",
+      specs: "Formal Letter Format · Requires Adviser Endorsement"
+    },
+    {
+      id: "request-letter-community",
+      badge: "External Coordination",
+      audience: "Community & LGU Studies",
+      title: "Request Letter to Conduct Study in a Community",
+      filename: "ARCH_Request_Letter_Community.docx",
+      fileUrl: "templates/Request_Letter_Community.docx",
+      fileTypeLabel: "Letter Template (.docx)",
+      summary: "Formal transmittal letter addressed to barangay officials, LGUs, or partner organizations for community-based fieldwork.",
+      specs: "Formal Letter Format · Requires Adviser & College Endorsement"
+    }
   const FAQ_ITEMS = [
     {
       q: "Who can access and submit research to ARCH?",
