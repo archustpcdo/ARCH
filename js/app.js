@@ -2184,7 +2184,7 @@
       state.pendingMobileNumber = normalized;
       state.pendingMobileCode = code;
 
-      $("mobile-code-demo-banner").innerHTML = `Verification code for <strong>${escapeHtml(normalized)}</strong>: <strong>${code}</strong><br/><small>Instant verification code active (connect an SMS gateway in Supabase for live text delivery).</small>`;
+      $("mobile-code-demo-banner").innerHTML = `One-Time Passcode (OTP) for <strong>${escapeHtml(normalized)}</strong>: <strong>${code}</strong><br/><small>Prototype Environment: Enter the 6-digit code shown above to verify your number.</small>`;
       $("mobile-send-code-form").hidden = true;
       $("mobile-confirm-code-form").hidden = false;
       $("mobile-code-input").value = "";
