@@ -563,8 +563,17 @@
     };
   }
 
-  function downloadTemplateDoc(template) {
+   function downloadTemplateDoc(template) {
     if (!template) return;
+    if (template.fileUrl) {
+      const link = document.createElement("a");
+      link.href = template.fileUrl;
+      link.download = template.filename || "";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
     const htmlDoc = [
       "<!DOCTYPE html><html><head><meta charset='utf-8'><title>",
       escapeHtml(template.title),
@@ -582,7 +591,6 @@
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   }
-
   function populateSelectOptions() {
     const strandOptions = COURSES_AND_STRANDS.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
     const typeOptions = RESEARCH_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
