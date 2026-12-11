@@ -293,9 +293,8 @@
         "[ ] 7. Privacy & Ethics: No confidential participant names, raw personal IDs, or private phone numbers inside appendices.",
         "[ ] 8. Co-Author Consent: All co-authors and your research adviser have approved archiving."
       ].join("\n")
-    }
-  ];
-{
+    },
+    {
       id: "off-campus-waiver",
       badge: "Ethics & Fieldwork Form",
       audience: "All Colleges & SHS",
@@ -339,6 +338,8 @@
       summary: "Formal transmittal letter addressed to barangay officials, LGUs, or partner organizations for community-based fieldwork.",
       specs: "Formal Letter Format · Requires Adviser & College Endorsement"
     }
+  ];
+
   const FAQ_ITEMS = [
     {
       q: "Who can access and submit research to ARCH?",
@@ -563,7 +564,7 @@
     };
   }
 
-   function downloadTemplateDoc(template) {
+  function downloadTemplateDoc(template) {
     if (!template) return;
     if (template.fileUrl) {
       const link = document.createElement("a");
@@ -591,6 +592,7 @@
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   }
+
   function populateSelectOptions() {
     const strandOptions = COURSES_AND_STRANDS.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
     const typeOptions = RESEARCH_TYPES.map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join("");
@@ -1193,9 +1195,9 @@
         <p class="card-abstract">${escapeHtml(tpl.summary)}</p>
         <p class="card-keywords"><strong>Formatting Specs:</strong> ${escapeHtml(tpl.specs)}</p>
         <div class="card-footer-row">
-          <span class="citation-badge">Word (.doc) &amp; Outline</span>
+          <span class="citation-badge">${escapeHtml(tpl.fileTypeLabel || "Word (.doc) & Outline")}</span>
           <div class="card-actions">
-            <button class="button button-secondary button-sm" type="button" data-preview-tpl="${escapeHtml(tpl.id)}">Preview Outline</button>
+            ${tpl.content ? `<button class="button button-secondary button-sm" type="button" data-preview-tpl="${escapeHtml(tpl.id)}">Preview Outline</button>` : ""}
             <button class="button button-primary button-sm" type="button" data-download-tpl="${escapeHtml(tpl.id)}">Download Format</button>
           </div>
         </div>
@@ -1205,7 +1207,7 @@
     grid.querySelectorAll("[data-preview-tpl]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const tpl = MANUSCRIPT_TEMPLATES.find((t) => t.id === btn.dataset.previewTpl);
-        if (!tpl) return;
+        if (!tpl || !tpl.content) return;
         state.activeTemplateId = tpl.id;
         $("template-modal-title").textContent = tpl.title;
         $("template-modal-body").textContent = tpl.content;
