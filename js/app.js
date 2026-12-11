@@ -1314,8 +1314,8 @@
     state.pendingMobileCode = "";
     $("mobile-number-input").value = state.profile?.mobile_number || "";
     $("mobile-code-input").value = "";
-    $("mobile-step-phone").hidden = false;
-    $("mobile-step-code").hidden = true;
+    $("mobile-send-code-form").hidden = false;
+    $("mobile-confirm-code-form").hidden = true;
     showMessage($("mobile-verify-msg"), "");
     $("mobile-verify-overlay").hidden = false;
   }
@@ -2185,16 +2185,16 @@
       state.pendingMobileCode = code;
 
       $("mobile-code-demo-banner").innerHTML = `Verification code for <strong>${escapeHtml(normalized)}</strong>: <strong>${code}</strong><br/><small>Instant verification code active (connect an SMS gateway in Supabase for live text delivery).</small>`;
-      $("mobile-step-phone").hidden = true;
-      $("mobile-step-code").hidden = false;
+      $("mobile-send-code-form").hidden = true;
+      $("mobile-confirm-code-form").hidden = false;
       $("mobile-code-input").value = "";
       $("mobile-code-input").focus();
       showMessage(msg, "");
     });
 
     $("mobile-change-number-btn").addEventListener("click", () => {
-      $("mobile-step-phone").hidden = false;
-      $("mobile-step-code").hidden = true;
+      $("mobile-send-code-form").hidden = false;
+      $("mobile-confirm-code-form").hidden = true;
       showMessage($("mobile-verify-msg"), "");
     });
 
