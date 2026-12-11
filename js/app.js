@@ -363,10 +363,27 @@
     }
   ];
 
-  const LEGAL_CONTENT = {
+const LEGAL_CONTENT = {
     about: {
       title: "About ARCH",
       html: "<p><strong>ARCH (Academic Repository &amp; Collaboration Hub)</strong> is a centralized institutional archive and scholarly Q&amp;A platform built for USTP scholars, faculty advisers, and student researchers.</p><p>It preserves verified student theses, capstone projects, and research papers while fostering peer-to-peer methodology support.</p>"
+    },
+    architects: {
+      title: "The Architects of ARCH",
+      html: `
+        <p style="margin-bottom: 14px;">Meet the student creators and developers behind the <strong>USTP Academic Repository &amp; Collaboration Hub (ARCH)</strong>:</p>
+        <div style="border-radius: 14px; overflow: hidden; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); margin-bottom: 14px;">
+          <img src="assets/architects-of-arch.png" alt="The Architects of ARCH: Mikhael Lian G. Aballe, Jecan O. Candog, Clarence Cordis R. Naces, Chloe Denise L. Gordo, Jillian Crysyla P. Raro, and Anikah Louisse G. Sanga" style="width: 100%; height: auto; display: block;" />
+        </div>
+        <ul style="margin: 0; padding-left: 18px; line-height: 1.7; font-size: 0.95rem;">
+          <li><strong>ABALLE, Mikhael Lian G.</strong></li>
+          <li><strong>CANDOG, Jecan O.</strong></li>
+          <li><strong>NACES, Clarence Cordis R.</strong></li>
+          <li><strong>GORDO, Chloe Denise L.</strong></li>
+          <li><strong>RARO, Jillian Crysyla P.</strong></li>
+          <li><strong>SANGA, Anikah Louisse G.</strong></li>
+        </ul>
+      `
     },
     help: {
       title: "Help and Support",
