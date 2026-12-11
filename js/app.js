@@ -120,7 +120,7 @@
     },
     {
       q: "How do I cite a study from the repository?",
-      a: "Click the Cite button on any paper card or full research details page to generate formatted APA (7th ed.), MLA (9th ed.), and Chicago citations ready to copy."
+      a: "Click the Cite button on any paper card or (Cite this paper) on a full research details page to generate formatted APA (7th ed.), MLA (9th ed.), and Chicago citations ready to copy."
     }
   ];
 
@@ -188,6 +188,63 @@
     const pts = Number(points || 0);
     const level = Math.floor(pts / 5);
     return { pts, level };
+  }
+
+  function formatKeywords(keywords) {
+    if (Array.isArray(keywords)) {
+      return keywords.map((k) => String(k || "").trim()).filter(Boolean).join(", ");
+    }
+    return String(keywords || "").trim();
+  }
+
+  function truncateWords(text, maxWords = 32) {
+    const clean = String(text || "").trim().replace(/\s+/g, " ");
+    if (!clean) return "No abstract provided.";
+    const words = clean.split(" ");
+    if (words.length <= maxWords) return clean;
+    return words.slice(0, maxWords).join(" ") + "...";
+  }
+
+  function evaluatePaperSearch(paper, rawQuery) {
+    const q = String(rawQuery || "").trim().toLowerCase();
+    if (!q) {
+      return { matched: true, locations: [], score: 0 };
+    }
+
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const keywordsText = formatKeywords(paper.keywords).toLowerCase();
+    const fields = [
+      { label: "Title", text: String(paper.title || "").toLowerCase(), weight: 10 },
+      { label: "Authors", text: String(paper.authors || "").toLowerCase(), weight: 6 },
+      { label: "Abstract", text: String(paper.abstract || "").toLowerCase(), weight: 4 },
+      { label: "Keywords", text: keywordsText, weight: 7 },
+      { label: "Course / Strand", text: String(paper.strand || "").toLowerCase(), weight: 3 },
+      { label: "Category", text: String(paper.category || "").toLowerCase(), weight: 3 },
+      { label: "Research Type", text: String(paper.research_type || "").toLowerCase(), weight: 2 },
+      { label: "Year", text: String(paper.academic_year || "").toLowerCase(), weight: 2 },
+      { label: "PDF Full Text", text: String(paper.pdf_extracted_text || "").toLowerCase(), weight: 1 }
+    ];
+
+    const combinedText = fields.map((f) => f.text).join(" ");
+    const allTokensPresent = tokens.every((token) => combinedText.includes(token));
+    if (!allTokensPresent) {
+      return { matched: false, locations: [], score: 0 };
+    }
+
+    const locations = [];
+    let score = 0;
+
+    fields.forEach((field) => {
+      if (!field.text) return;
+      const hasPhrase = field.text.includes(q);
+      const hasToken = tokens.some((token) => field.text.includes(token));
+      if (hasPhrase || hasToken) {
+        locations.push(field.label);
+        score += hasPhrase ? field.weight * 2 : field.weight;
+      }
+    });
+
+    return { matched: true, locations, score };
   }
 
   function matchesCollegeOrStrand(recordStrand, selectedCollege) {
@@ -444,28 +501,37 @@
     const isBookmarked = state.bookmarks.has(String(paper.id));
     const favTopics = new Set(state.profile?.favorite_topics || []);
     const isFavTopic = paper.category && favTopics.has(paper.category);
+    const citations = Number(paper.citation_count || 0);
+    const matchLocations = Array.isArray(options.matchLocations) ? options.matchLocations : [];
+    const keywordsText = formatKeywords(paper.keywords);
+
     const statusBadge = options.showStatus
       ? `<span class="pill ${paper.status === "approved" ? "pill-success" : paper.status === "rejected" ? "pill-danger" : "pill-neutral"}">${escapeHtml(paper.status.toUpperCase())}</span>`
+      : "";
+
+    const matchRow = matchLocations.length
+      ? `<div class="match-badge-row"><strong>Matched in:</strong> <span>${escapeHtml(matchLocations.join(", "))}</span></div>`
       : "";
 
     return `
       <article class="research-card">
         <div class="card-meta">
           ${statusBadge}
-          ${paper.category ? `<span class="pill">${escapeHtml(paper.category)}</span>` : ""}
           ${paper.strand ? `<button class="pill pill-neutral pill-link" type="button" data-filter-strand="${escapeHtml(paper.strand)}">${escapeHtml(paper.strand)}</button>` : ""}
+          ${paper.category ? `<span class="pill">${escapeHtml(paper.category)}</span>` : ""}
           ${paper.research_type ? `<span class="pill pill-neutral">${escapeHtml(paper.research_type)}</span>` : ""}
           ${paper.academic_year ? `<span class="pill pill-neutral">${escapeHtml(paper.academic_year)}</span>` : ""}
         </div>
+        ${matchRow}
         <button class="card-title-link" type="button" data-open-paper="${escapeHtml(paper.id)}">${escapeHtml(paper.title)}</button>
-        <p class="card-authors">${escapeHtml(paper.authors || "Unknown Author")} · ${escapeHtml(paper.strand || "USTP")}</p>
-        <p class="card-abstract">${escapeHtml((paper.abstract || "").slice(0, 200))}${(paper.abstract || "").length > 200 ? "..." : ""}</p>
-        ${paper.keywords ? `<p class="card-keywords"><strong>Keywords:</strong> ${escapeHtml(paper.keywords)}</p>` : ""}
+        <p class="card-authors"><strong>Authors:</strong> ${escapeHtml(paper.authors || "Unknown Author")}</p>
+        <p class="card-abstract">${escapeHtml(truncateWords(paper.abstract, 32))}</p>
+        ${keywordsText ? `<p class="card-keywords"><strong>Keywords:</strong> ${escapeHtml(keywordsText)}</p>` : ""}
         ${paper.admin_notes && options.showStatus ? `<p class="message error"><strong>Moderator Notes:</strong> ${escapeHtml(paper.admin_notes)}</p>` : ""}
         <div class="card-footer-row">
-          <span class="citation-badge">${paper.view_count || 0} views · ${paper.citation_count || 0} citations</span>
+          <span class="citation-badge"><strong>Cited ${citations} ${citations === 1 ? "time" : "times"}</strong> · ${paper.view_count || 0} views</span>
           <div class="card-actions">
-            <button class="button button-secondary button-sm" type="button" data-open-paper="${escapeHtml(paper.id)}">View</button>
+            <button class="button button-secondary button-sm" type="button" data-open-paper="${escapeHtml(paper.id)}">View Paper</button>
             <button class="button button-outline button-sm" type="button" data-cite-paper="${escapeHtml(paper.id)}">Cite</button>
             <button class="button button-quiet button-sm" type="button" data-bookmark-paper="${escapeHtml(paper.id)}">${isBookmarked ? "Bookmarked" : "Bookmark"}</button>
             ${paper.category ? `<button class="button button-quiet button-sm" type="button" data-fav-topic="${escapeHtml(paper.category)}">${isFavTopic ? "★ Topic" : "☆ Topic"}</button>` : ""}
@@ -531,9 +597,9 @@
             </div>
             <button class="card-title-link" type="button" data-open-paper="${escapeHtml(p.id)}">${escapeHtml(p.title)}</button>
             <p class="card-authors">${escapeHtml(p.authors || "Unknown Author")} · ${escapeHtml(p.strand || "")}</p>
-            <p class="card-abstract">${escapeHtml((p.abstract || "").slice(0, 170))}${(p.abstract || "").length > 170 ? "..." : ""}</p>
+            <p class="card-abstract">${escapeHtml(truncateWords(p.abstract, 28))}</p>
             <div class="featured-footer">
-              <span class="citation-badge">${p.view_count || 0} views · ${p.citation_count || 0} citations</span>
+              <span class="citation-badge">${p.citation_count || 0} citations · ${p.view_count || 0} views</span>
               <button class="button button-primary button-sm" type="button" data-open-paper="${escapeHtml(p.id)}">Read Paper</button>
             </div>
           </article>`
@@ -589,7 +655,7 @@
 
     const distinctAuthors = new Set(
       state.papers
-        .flatMap((p) => (p.authors || "").split(";"))
+        .flatMap((p) => (p.authors || "").split(/[;,]/))
         .map((a) => a.trim())
         .filter(Boolean)
     );
@@ -598,46 +664,71 @@
     const totalCitations = state.papers.reduce((sum, p) => sum + Number(p.citation_count || 0), 0);
     $("stat-citations").textContent = String(totalCitations);
 
-    const q = $("search-input").value.trim().toLowerCase();
+    const rawQ = $("search-input").value.trim();
     const cat = $("category-filter").value;
     const strand = $("strand-filter").value;
     const year = getSelectedYear("year-filter", "year-custom-filter");
     const type = $("type-filter").value;
     const sort = $("sort-filter").value;
 
-    let filtered = state.papers.filter((p) => {
-      if (cat && p.category !== cat) return false;
-      if (strand && !matchesCollegeOrStrand(p.strand, strand)) return false;
-      if (year && String(p.academic_year || "") !== String(year)) return false;
-      if (type && p.research_type !== type) return false;
-      if (q) {
-        const hay = `${p.title} ${p.authors} ${p.abstract} ${p.keywords} ${p.category} ${p.strand} ${p.pdf_extracted_text || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+    const matchedItems = [];
+    const locationTotals = {};
+
+    state.papers.forEach((paper) => {
+      if (cat && paper.category !== cat) return;
+      if (strand && !matchesCollegeOrStrand(paper.strand, strand)) return;
+      if (year && String(paper.academic_year || "") !== String(year)) return;
+      if (type && paper.research_type !== type) return;
+
+      const evalResult = evaluatePaperSearch(paper, rawQ);
+      if (!evalResult.matched) return;
+
+      evalResult.locations.forEach((loc) => {
+        locationTotals[loc] = (locationTotals[loc] || 0) + 1;
+      });
+
+      matchedItems.push({
+        paper,
+        locations: evalResult.locations,
+        score: evalResult.score
+      });
     });
 
     if (sort === "oldest") {
-      filtered.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+      matchedItems.sort((a, b) => Number(a.paper.academic_year || 0) - Number(b.paper.academic_year || 0) || new Date(a.paper.created_at) - new Date(b.paper.created_at));
     } else if (sort === "alpha") {
-      filtered.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+      matchedItems.sort((a, b) => (a.paper.title || "").localeCompare(b.paper.title || ""));
     } else if (sort === "cited") {
-      filtered.sort((a, b) => (b.citation_count || 0) - (a.citation_count || 0));
+      matchedItems.sort((a, b) => Number(b.paper.citation_count || 0) - Number(a.paper.citation_count || 0));
+    } else if (sort === "viewed") {
+      matchedItems.sort((a, b) => Number(b.paper.view_count || 0) - Number(a.paper.view_count || 0));
+    } else if (sort === "relevance" && rawQ) {
+      matchedItems.sort((a, b) => b.score - a.score || Number(b.paper.citation_count || 0) - Number(a.paper.citation_count || 0));
     } else {
-      filtered.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      matchedItems.sort((a, b) => Number(b.paper.academic_year || 0) - Number(a.paper.academic_year || 0) || new Date(b.paper.created_at) - new Date(a.paper.created_at));
     }
 
-    $("result-count").textContent = `${filtered.length} matching ${filtered.length === 1 ? "study" : "studies"}`;
+    if (rawQ) {
+      const breakdown = Object.entries(locationTotals)
+        .map(([field, count]) => `${field} (${count})`)
+        .join(", ");
+      const countLabel = `${matchedItems.length} ${matchedItems.length === 1 ? "research paper matches" : "research papers match"} "${rawQ}"`;
+      $("result-count").textContent = breakdown ? `${countLabel} · Matched in: ${breakdown}` : countLabel;
+    } else {
+      $("result-count").textContent = `${matchedItems.length} matching ${matchedItems.length === 1 ? "study" : "studies"}`;
+    }
 
     const resultsEl = $("research-results");
-    if (!filtered.length) {
+    if (!matchedItems.length) {
       resultsEl.innerHTML = `<p class="empty-state">No approved research papers match your active search or filters.</p>`;
       $("pagination-wrap").hidden = true;
     } else {
-      const slice = filtered.slice(0, state.visibleCount);
-      resultsEl.innerHTML = slice.map((p) => createPaperCard(p)).join("");
+      const slice = matchedItems.slice(0, state.visibleCount);
+      resultsEl.innerHTML = slice
+        .map((item) => createPaperCard(item.paper, { matchLocations: item.locations }))
+        .join("");
       wirePaperCardActions(resultsEl);
-      $("pagination-wrap").hidden = filtered.length <= state.visibleCount;
+      $("pagination-wrap").hidden = matchedItems.length <= state.visibleCount;
     }
 
     renderSearchHistory();
@@ -683,31 +774,60 @@
 
     setView("details");
 
-    const signedUrl = await db.getSignedDocumentUrl(paper.document_path).catch(() => null);
+    let pdfUrl = null;
+    if (paper.document_path) {
+      pdfUrl = /^https?:\/\//i.test(paper.document_path)
+        ? paper.document_path
+        : await db.getSignedDocumentUrl(paper.document_path).catch(() => null);
+    }
+    if (!pdfUrl) {
+      pdfUrl = paper.pdf_url || paper.file_url || null;
+    }
+
     const isBookmarked = state.bookmarks.has(String(paper.id));
+    const citations = Number(paper.citation_count || 0);
+    const keywordsText = formatKeywords(paper.keywords);
 
     $("details-content").innerHTML = `
       <div class="card-meta">
-        ${paper.category ? `<span class="pill">${escapeHtml(paper.category)}</span>` : ""}
         ${paper.strand ? `<button class="pill pill-neutral pill-link" type="button" id="detail-strand-btn">${escapeHtml(paper.strand)}</button>` : ""}
+        ${paper.category ? `<span class="pill">${escapeHtml(paper.category)}</span>` : ""}
         ${paper.subcategory ? `<span class="pill pill-neutral">${escapeHtml(paper.subcategory)}</span>` : ""}
         ${paper.research_type ? `<span class="pill pill-neutral">${escapeHtml(paper.research_type)}</span>` : ""}
         ${paper.academic_year ? `<span class="pill pill-neutral">${escapeHtml(paper.academic_year)}</span>` : ""}
       </div>
+
       <h2>${escapeHtml(paper.title)}</h2>
-      <p class="card-authors"><strong>Authors:</strong> ${escapeHtml(paper.authors || "Unknown")} · <strong>College / Strand:</strong> ${escapeHtml(paper.strand || "USTP")}</p>
-      <div class="card-actions">
-        <button class="button button-primary button-sm" type="button" id="detail-cite-btn">Cite Study</button>
+      <p class="card-authors"><strong>Authors:</strong> ${escapeHtml(paper.authors || "Unknown Author")}</p>
+
+      <div class="details-cite-bar">
+        <button class="button button-primary button-sm" type="button" id="detail-cite-btn">(Cite this paper)</button>
+        <span class="details-cite-count" id="detail-citation-count">Cited ${citations} ${citations === 1 ? "time" : "times"}</span>
         <button class="button button-secondary button-sm" type="button" id="detail-bookmark-btn">${isBookmarked ? "Bookmarked" : "Bookmark Paper"}</button>
-        ${signedUrl ? `<a class="button button-outline button-sm" href="${escapeHtml(signedUrl)}" target="_blank" rel="noopener">Open Full PDF</a>` : ""}
       </div>
+
       <div class="details-section">
         <h3>Abstract</h3>
         <p>${escapeHtml(paper.abstract || "No abstract provided.")}</p>
       </div>
+
       ${paper.objectives ? `<div class="details-section"><h3>Research Objectives</h3><p>${escapeHtml(paper.objectives)}</p></div>` : ""}
-      ${paper.keywords ? `<div class="details-section"><h3>Keywords</h3><p>${escapeHtml(paper.keywords)}</p></div>` : ""}
-      ${signedUrl ? `<div class="details-section"><h3>Document Preview</h3><iframe class="pdf-viewer-frame" src="${escapeHtml(signedUrl)}" title="Research PDF Preview"></iframe></div>` : ""}
+      ${keywordsText ? `<div class="details-section"><h3>Keywords</h3><p>${escapeHtml(keywordsText)}</p></div>` : ""}
+
+      <div class="details-section">
+        <h3>Research Document (PDF)</h3>
+        ${
+          pdfUrl
+            ? `
+              <div class="pdf-link-box">
+                <span>Full research paper available in PDF format.</span>
+                <a class="button button-primary button-sm" href="${escapeHtml(pdfUrl)}" target="_blank" rel="noopener">Open Research PDF File &nearr;</a>
+              </div>
+              <iframe class="pdf-viewer-frame" src="${escapeHtml(pdfUrl)}" title="Research PDF Preview"></iframe>
+            `
+            : `<p class="empty-box">No PDF file has been attached to this research record yet.</p>`
+        }
+      </div>
     `;
 
     const detailStrandBtn = $("detail-strand-btn");
@@ -752,6 +872,10 @@
     const newCount = await db.incrementCitation(Number(paper.id)).catch(() => null);
     if (newCount !== null) {
       paper.citation_count = newCount;
+      const detailCountEl = $("detail-citation-count");
+      if (detailCountEl && String(state.activePaperId) === String(paper.id)) {
+        detailCountEl.textContent = `Cited ${newCount} ${newCount === 1 ? "time" : "times"}`;
+      }
       if (state.currentView === "repository") renderRepository();
     }
   }
@@ -1301,8 +1425,11 @@
       $("year-custom-filter").value = "";
     }
 
+    if (q) {
+      $("sort-filter").value = "relevance";
+      saveSearchQuery(q);
+    }
     state.visibleCount = 10;
-    if (q) saveSearchQuery(q);
     setView("repository");
   }
 
